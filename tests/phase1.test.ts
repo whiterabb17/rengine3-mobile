@@ -8,10 +8,12 @@ import {
   rowsParams,
 } from '@/features/compare/query';
 import { buildExport } from '@/features/exports/build';
+import { facetClause, filterBody, initialState, toggleFacet } from '@/features/results/dimensions';
 import {
   appendToken,
   appendTokens,
   excludeToken,
+  filterToken,
   hasToken,
   hideTokens,
   toggleToken,
@@ -63,6 +65,18 @@ describe('query tokens', () => {
     const on = toggleToken('status:200', 'port:443');
     expect(on).toBe('status:200 port:443');
     expect(toggleToken(on, 'port:443')).toBe('status:200');
+  });
+
+  it('quotes filter values and list items the way the server lexer needs', () => {
+    expect(filterToken('tech', 'Google Tag Manager')).toBe('tech:"Google Tag Manager"');
+    expect(filterToken('ip', '2001:db8::1')).toBe('ip:"2001:db8::1"');
+    expect(facetClause('software', ['nginx'])).toBe('software:nginx');
+    expect(facetClause('software', ['nginx', 'foo(bar)', 'a,b'])).toBe('software:[nginx,"foo(bar)","a,b"]');
+  });
+
+  it('filters the software facet on the software field', () => {
+    const state = toggleFacet('software', initialState('software'), 'product', 'Apache HTTP Server');
+    expect(filterBody('software', state).q).toBe('software:"Apache HTTP Server"');
   });
 
   it('builds de-duplicated hide tokens', () => {

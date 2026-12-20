@@ -11,6 +11,11 @@ export function quoteValue(value: string): string {
   return !value || NEEDS_QUOTE.test(value) ? quoted(value) : value;
 }
 
+/** An item inside a `field:[a,b]` list: quoted when it holds anything the lexer splits on, or a comma. */
+export function quoteListItem(value: string): string {
+  return !value || NEEDS_QUOTE.test(value) || value.includes(',') ? quoted(value) : value;
+}
+
 export function tokenize(search: string): string[] {
   return search.match(/(?:[^\s"]+|"(?:[^"\\]|\\.)*")+/g) ?? [];
 }

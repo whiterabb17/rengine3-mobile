@@ -8,7 +8,7 @@ import type {
   Vulnerability,
   WebAsset,
 } from '@/types/api';
-import { appendToken, quoteValue } from './query';
+import { appendToken, quoteListItem, quoteValue } from './query';
 
 export type Order = 'asc' | 'desc';
 
@@ -276,7 +276,7 @@ const software: DimensionConfig<SoftwareCve> = {
     { key: 'caveat', label: 'Caveat', token: 'caveat' },
     { key: 'source', label: 'Version source', token: 'source' },
     { key: 'range', label: 'Range source', token: 'range' },
-    { key: 'product', label: 'Product', token: 'product' },
+    { key: 'product', label: 'Product', token: 'software' },
   ],
   groups: false,
   keyOf: (item) => item.id,
@@ -342,7 +342,7 @@ export function initialState(dimension: Dimension, q = ''): ExplorerState {
 /** A token facet's values as one clause: `field:value` or the list form `field:[a,b]`. */
 export function facetClause(field: string, values: string[]): string {
   if (values.length === 1) return `${field}:${quoteValue(values[0])}`;
-  const items = values.map((v) => (/[\s",[\]]/.test(v) || !v ? `"${v.replace(/[\\"]/g, '\\$&')}"` : v));
+  const items = values.map(quoteListItem);
   return `${field}:[${items.join(',')}]`;
 }
 

@@ -89,4 +89,15 @@ npm run build:prod   # release APK into .build/
 npm run build:eas    # cloud build with EAS (profiles in eas.json)
 ```
 
-`build:dev` and `build:prod` run Gradle on the generated `android/` project, so run `npx expo prebuild -p android` once first. Release builds need your own signing config in `android/app/build.gradle`.
+`build:dev` and `build:prod` run Gradle on the generated `android/` project, so run `npx expo prebuild -p android` once first. Release builds are signed with your own key, which the `withReleaseSigning` config plugin reads from the environment when Gradle runs:
+
+```bash
+export RENGINE_KEYSTORE_PATH=/path/to/release.jks
+export RENGINE_KEYSTORE_PASSWORD=...
+export RENGINE_KEY_ALIAS=...
+export RENGINE_KEY_PASSWORD=...      # optional, defaults to the store password
+npx expo prebuild -p android         # re-applies the plugin after any native config change
+npm run build:prod
+```
+
+Without these the release build fails. `RENGINE_ALLOW_DEBUG_SIGNING=1` signs with the debug key for a local test; never distribute that APK.

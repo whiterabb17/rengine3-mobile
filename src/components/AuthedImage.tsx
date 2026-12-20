@@ -49,7 +49,7 @@ export function AuthedImage({ path, style, contentFit = 'cover', onPress, access
       style={StyleSheet.absoluteFill}
       contentFit={contentFit}
       transition={120}
-      cachePolicy="memory-disk"
+      cachePolicy="memory"
       recyclingKey={path}
       onError={() => void onError()}
       accessibilityLabel={accessibilityLabel ?? 'Screenshot'}

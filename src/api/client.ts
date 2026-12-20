@@ -5,6 +5,7 @@ import {
   type AxiosRequestConfig,
   type InternalAxiosRequestConfig,
 } from 'axios';
+import { pairedSession } from '@/auth/pairing';
 import { coordinateRefresh, REFRESH_TIMEOUT_MS } from '@/auth/tokenStore';
 import { isFeatureRefusal, isProjectLost } from '@/config/features';
 import { activeServer } from '@/store/useServerStore';
@@ -32,6 +33,8 @@ const NO_BEARER = ['/auth/login', '/auth/2fa/login', '/auth/refresh'];
 
 interface RetryConfig extends InternalAxiosRequestConfig {
   _retried?: boolean;
+  /** The server this request was addressed to when it was built. */
+  _serverId?: string;
 }
 
 const pathOf = (url: string | undefined) => (url ?? '').split('?')[0];
@@ -41,13 +44,27 @@ const bearerFrom = (auth: unknown): string | undefined =>
 
 export const api = create({ timeout: REQUEST_TIMEOUT_MS, withCredentials: false });
 
+const isAbsolute = (url: string | undefined) => /^[a-z][a-z0-9+.-]*:\/\//i.test(url ?? '');
+
 api.interceptors.request.use((config) => {
+  const stamped = config as RetryConfig;
   const server = activeServer();
-  if (!config.baseURL && server) config.baseURL = apiBase(server.url);
-  const tokens = useSessionStore.getState().tokens;
+  if (!config.baseURL && server) {
+    config.baseURL = apiBase(server.url);
+    stamped._serverId = server.id;
+  }
+  // The session's token goes only to the server it was issued by, and only on paths this client
+  // built itself: never to an absolute URL or an explicit base the caller chose.
+  const paired = stamped._serverId ? pairedSession() : null;
   const hasAuth = !!config.headers.Authorization;
-  if (tokens && !hasAuth && !NO_BEARER.includes(pathOf(config.url))) {
-    config.headers.set('Authorization', `Bearer ${tokens.access}`);
+  if (
+    paired &&
+    paired.server.id === stamped._serverId &&
+    !isAbsolute(config.url) &&
+    !hasAuth &&
+    !NO_BEARER.includes(pathOf(config.url))
+  ) {
+    config.headers.set('Authorization', `Bearer ${paired.tokens.access}`);
   }
   config.headers.set('Accept', 'application/json');
   return config;
@@ -59,11 +76,19 @@ api.interceptors.response.use(
     const config = error.config as RetryConfig | undefined;
     const status = error.response?.status ?? 0;
     if (status === 401 && config && !config._retried && !NO_REFRESH.includes(pathOf(config.url))) {
+      // The user may have switched servers while this request was in flight: never rotate or
+      // retry with another server's session.
+      if (config._serverId && config._serverId !== useSessionStore.getState().serverId) {
+        throw new ApiError('The session changed. Try again.', 0);
+      }
       const result = await refreshSession(bearerFrom(config.headers?.Authorization));
       if (result === 'ok') {
+        const paired = pairedSession();
+        if (!paired || (config._serverId && paired.server.id !== config._serverId)) {
+          throw new ApiError('The session changed. Try again.', 0);
+        }
         config._retried = true;
-        const tokens = useSessionStore.getState().tokens;
-        if (tokens) config.headers.set('Authorization', `Bearer ${tokens.access}`);
+        config.headers.set('Authorization', `Bearer ${paired.tokens.access}`);
         return api.request(config);
       }
       throw new ApiError(
@@ -143,14 +168,14 @@ export function extractErrorMessage(detail: unknown, status: number): string {
  * Passing `staleAccess` avoids rotating again if another caller already replaced that token.
  */
 export async function refreshSession(staleAccess?: string): Promise<RefreshResult> {
-  const session = useSessionStore.getState();
-  const server = activeServer();
-  if (!session.tokens || !session.serverId || !server) return 'expired';
+  const paired = pairedSession();
+  if (!paired) return 'expired';
+  const { server, tokens } = paired;
   const base = apiBase(server.url);
 
   const outcome = await coordinateRefresh(
-    session.serverId,
-    staleAccess ?? session.tokens.access,
+    server.id,
+    staleAccess ?? tokens.access,
     async (current) => {
       try {
         const response = await api.post('/auth/refresh', null, {

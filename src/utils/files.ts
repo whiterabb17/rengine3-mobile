@@ -2,19 +2,19 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { refreshSession } from '@/api/client';
 import { apiBase, toQuery } from '@/api/url';
-import { activeServer } from '@/store/useServerStore';
+import { pairedSession } from '@/auth/pairing';
 import { useSessionStore } from '@/store/useSessionStore';
 
 const FOLDER = 'rengine3';
 
 /** A server path as an absolute URL plus the bearer header native loaders need. */
 export function authedSource(path: string, params: Record<string, unknown> = {}) {
-  const server = activeServer();
-  const access = useSessionStore.getState().tokens?.access;
-  if (!server || !access) return null;
+  const paired = pairedSession();
+  if (!paired) return null;
+  const { server, tokens } = paired;
   return {
     uri: `${apiBase(server.url)}${path}${toQuery(params)}`,
-    headers: { Authorization: `Bearer ${access}` },
+    headers: { Authorization: `Bearer ${tokens.access}` },
   };
 }
 
@@ -61,32 +61,80 @@ function cacheFolder(): Directory {
   return folder;
 }
 
+/**
+ * Exports, diffs and command output can hold findings and secrets. They are staged under a unique
+ * folder, removed once the share sheet has had time to read them, and swept at the next launch or
+ * sign-out if the app is killed first.
+ */
+const LINGER_MS = 120_000;
+
+interface Staged {
+  file: File;
+  discard: () => void;
+}
+
+function stage(filename: string): Staged {
+  const unique = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  const dir = new Directory(cacheFolder(), unique);
+  dir.create({ idempotent: true, intermediates: true });
+  const discard = () => {
+    try {
+      if (dir.exists) dir.delete();
+    } catch {
+      // The next sweep removes whatever is left.
+    }
+  };
+  return { file: new File(dir, safeFilename(filename)), discard };
+}
+
+/** Deletes every staged file. Run at launch and whenever a session ends. */
+export function clearStagedFiles(): void {
+  try {
+    const folder = new Directory(Paths.cache, FOLDER);
+    if (folder.exists) folder.delete();
+  } catch {
+    // Nothing useful to do; the folder is only a cache.
+  }
+}
+
 /** Downloads an authenticated server file into the app cache, refreshing an expired session once. */
-export async function downloadToCache(
+async function download(
   path: string,
   filename: string,
-  params: Record<string, unknown> = {},
-): Promise<File> {
-  const target = new File(cacheFolder(), safeFilename(filename));
+  params: Record<string, unknown>,
+): Promise<Staged> {
+  const staged = stage(filename);
   let used = '';
   const attempt = () => {
     const source = authedSource(path, params);
     if (!source) throw new Error('Not signed in.');
     used = source.headers.Authorization;
-    return File.downloadFileAsync(source.uri, target, { headers: source.headers, idempotent: true });
+    return File.downloadFileAsync(source.uri, staged.file, { headers: source.headers, idempotent: true });
   };
   try {
-    await attempt();
+    try {
+      await attempt();
+    } catch (error) {
+      if (!(await refreshIfUnauthorized(path, params, used))) throw error;
+      await attempt();
+    }
   } catch (error) {
-    if (!(await refreshIfUnauthorized(path, params, used))) throw error;
-    await attempt();
+    staged.discard();
+    throw error;
   }
-  return target;
+  return staged;
 }
 
-async function share(file: File, mimeType?: string) {
-  if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device.');
-  await Sharing.shareAsync(file.uri, { mimeType, dialogTitle: file.name });
+async function share(staged: Staged, mimeType?: string) {
+  try {
+    if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device.');
+    await Sharing.shareAsync(staged.file.uri, { mimeType, dialogTitle: staged.file.name });
+  } catch (error) {
+    staged.discard();
+    throw error;
+  }
+  // The chosen app may still be reading the file when the sheet closes.
+  setTimeout(staged.discard, LINGER_MS);
 }
 
 export async function downloadAndShare(
@@ -94,19 +142,21 @@ export async function downloadAndShare(
   filename: string,
   options: { params?: Record<string, unknown>; mimeType?: string } = {},
 ): Promise<void> {
-  const file = await downloadToCache(path, filename, options.params);
-  await share(file, options.mimeType);
+  await share(await download(path, filename, options.params ?? {}), options.mimeType);
 }
 
 /** Writes text the app already holds (a diff, a copied list) to a file and opens the share sheet. */
 export async function shareText(text: string, filename: string, mimeType = 'text/plain'): Promise<void> {
-  const file = new File(cacheFolder(), safeFilename(filename));
-  if (file.exists) file.delete();
-  file.create();
-  file.write(text);
-  await share(file, mimeType);
+  const staged = stage(filename);
+  try {
+    staged.file.create();
+    staged.file.write(text);
+  } catch (error) {
+    staged.discard();
+    throw error;
+  }
+  await share(staged, mimeType);
 }
-
 export function mimeFor(format: string): string {
   switch (format) {
     case 'csv':

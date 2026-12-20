@@ -2,8 +2,7 @@ import EventSource from 'react-native-sse';
 import { create } from 'zustand';
 import { refreshSession } from '@/api/client';
 import { apiBase } from '@/api/url';
-import { activeServer } from '@/store/useServerStore';
-import { useSessionStore } from '@/store/useSessionStore';
+import { pairedSession } from '@/auth/pairing';
 import type { ScanEvent, SSEMessage } from '@/types/api';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
@@ -76,12 +75,12 @@ class LiveClient {
   private open(): void {
     this.close();
     this.clearTimers();
-    const server = activeServer();
-    const tokens = useSessionStore.getState().tokens;
-    if (!server || !tokens || !this.channels.length) {
+    const paired = pairedSession();
+    if (!paired || !this.channels.length) {
       this.setState('disconnected');
       return;
     }
+    const { server, tokens } = paired;
     this.setState(this.attempts ? 'reconnecting' : 'connecting');
     this.activeToken = tokens.access;
     const url = `${apiBase(server.url)}/events/stream?channels=${encodeURIComponent(this.channels.join(','))}`;

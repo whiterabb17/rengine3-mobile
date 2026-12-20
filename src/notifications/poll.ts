@@ -9,7 +9,7 @@ interface StoredServers {
 }
 
 const EMPTY_BASELINE = '1970-01-01T00:00:00Z';
-const lastSeenKey = (serverId: string) => `rengine3.lastNotified.${serverId}`;
+export const lastNotifiedKey = (serverId: string) => `rengine3.lastNotified.${serverId}`;
 
 function isAfter(candidate: string, baseline: string): boolean {
   const a = Date.parse(candidate);
@@ -102,7 +102,7 @@ export async function pollServerNotifications(
   if (!response.ok) return { serverId: server.id, items: [] };
 
   const page = (await response.json()) as Page<AppNotification>;
-  const since = await AsyncStorage.getItem(lastSeenKey(server.id));
+  const since = await AsyncStorage.getItem(lastNotifiedKey(server.id));
   const fresh = page.items.filter((n) => !n.is_read && (!since || isAfter(n.created_at, since)));
   const newest = page.items.reduce<string | null>(
     (max, n) => (!max || isAfter(n.created_at, max) ? n.created_at : max),
@@ -111,7 +111,7 @@ export async function pollServerNotifications(
   // Save a baseline even when the inbox is empty on the first poll so the very first future
   // notification is announced instead of treated as the initial backlog.
   const nextBaseline = newest ?? EMPTY_BASELINE;
-  if (nextBaseline !== since) await AsyncStorage.setItem(lastSeenKey(server.id), nextBaseline);
+  if (nextBaseline !== since) await AsyncStorage.setItem(lastNotifiedKey(server.id), nextBaseline);
   return { serverId: server.id, items: since ? fresh : [] };
 }
 

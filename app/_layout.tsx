@@ -6,7 +6,7 @@ import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
 import { JetBrainsMono_400Regular } from '@expo-google-fonts/jetbrains-mono/400Regular';
 import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono/500Medium';
 import { DarkTheme, DefaultTheme, ThemeProvider as NavThemeProvider } from '@react-navigation/native';
-import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import * as Notifications from 'expo-notifications';
 import { router, Stack, useSegments } from 'expo-router';
@@ -17,8 +17,10 @@ import { AppState, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { loadProfile, restoreSession, switchServer } from '@/api/auth';
-import { ApiError, onFeatureRefused, onProjectLost } from '@/api/client';
+import { onFeatureRefused, onProjectLost } from '@/api/client';
+import { queryClient } from '@/api/queryClient';
 import { loadTokens } from '@/auth/tokenStore';
+import { wipeSessionCaches } from '@/auth/wipe';
 import { toast, ToastHost } from '@/components/ui';
 import { refusalReload } from '@/config/features';
 import { useCurrentProject } from '@/hooks/useProject';
@@ -30,18 +32,9 @@ import { useSessionStore } from '@/store/useSessionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { fonts } from '@/theme/tokens';
+import { clearStagedFiles } from '@/utils/files';
 
 void SplashScreen.preventAutoHideAsync();
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 30_000,
-      retry: (count, error) =>
-        count < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
-    },
-  },
-});
 
 export default function RootLayout() {
   const [loaded] = useFonts({
@@ -54,6 +47,11 @@ export default function RootLayout() {
   });
   const hydrated = useServerStore((s) => s.hydrated);
   const status = useSessionStore((s) => s.status);
+
+  useEffect(() => {
+    // Files staged for sharing last run may be gone from the share sheet but not from disk.
+    clearStagedFiles();
+  }, []);
 
   useEffect(() => {
     if (hydrated) void restoreSession();
@@ -86,6 +84,7 @@ function Shell() {
   const segments = useSegments();
 
   useAuthRedirect(status, segments[0]);
+  useSignedOutWipe(status);
   useScopeReset();
   useAccessReconcile();
   useLiveEvents();
@@ -143,6 +142,13 @@ function useAuthRedirect(status: string, group: string | undefined) {
     if (status === 'signedOut' && !inAuth) router.replace('/login');
     else if (status === 'signedIn' && inAuth) router.replace('/');
   }, [status, group]);
+}
+
+/** However a session ends (sign-out, revoked refresh token, switching to add a server), drop what it cached. */
+function useSignedOutWipe(status: string) {
+  useEffect(() => {
+    if (status === 'signedOut') void wipeSessionCaches();
+  }, [status]);
 }
 
 /** Cached rows belong to one server and one project; drop them when either changes. */

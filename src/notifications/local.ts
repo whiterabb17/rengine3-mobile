@@ -21,6 +21,8 @@ export function configureNotifications(): void {
       name: 'reNgine',
       importance: Notifications.AndroidImportance.DEFAULT,
       lightColor: BRAND_BLUE,
+      // Finding titles can name client assets; keep them off the lock screen.
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
     });
   }
 }

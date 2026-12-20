@@ -25,6 +25,8 @@ interface ScopeState {
   scopes: Record<string, TargetScope>;
   setScope: (key: string, scope: TargetScope) => void;
   clear: (key: string) => void;
+  /** Drops every remembered scope of one server. */
+  forgetServer: (serverId: string) => void;
 }
 
 export const scopeKey = (serverId: string | null, projectId: string | null | undefined) =>
@@ -47,6 +49,10 @@ export const useScopeStore = create<ScopeState>()(
           delete scopes[key];
           return { scopes };
         }),
+      forgetServer: (serverId) =>
+        set((s) => ({
+          scopes: Object.fromEntries(Object.entries(s.scopes).filter(([k]) => !k.startsWith(`:`))),
+        })),
     }),
     { name: 'rengine3.scope', storage: createJSONStorage(() => AsyncStorage) },
   ),

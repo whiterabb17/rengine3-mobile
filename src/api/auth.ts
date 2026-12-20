@@ -1,4 +1,5 @@
 import { clearTokens, loadTokens } from '@/auth/tokenStore';
+import { wipeServerData, wipeSessionCaches } from '@/auth/wipe';
 import { useInstanceStore } from '@/store/useInstanceStore';
 import { useProjectStore } from '@/store/useProjectStore';
 import { activeServer, useServerStore, type Server } from '@/store/useServerStore';
@@ -74,10 +75,15 @@ export async function verifyTwoFactor(
 
 /** Reads the signed-in user and instance facts that gate screens. */
 export async function loadProfile(): Promise<User> {
+  const serverId = useSessionStore.getState().serverId;
   const user = await get<User>('/auth/me');
+  // A switch while the request was in flight leaves this answer belonging to another server.
+  if (useSessionStore.getState().serverId !== serverId) return user;
   useSessionStore.getState().setUser(user);
   get<About>('/about')
-    .then((about) => useSessionStore.getState().setAbout(about))
+    .then((about) => {
+      if (useSessionStore.getState().serverId === serverId) useSessionStore.getState().setAbout(about);
+    })
     .catch(() => undefined);
   void loadInstance();
   return user;
@@ -123,6 +129,9 @@ export async function restoreSession(): Promise<boolean> {
 }
 
 export async function switchServer(serverId: string): Promise<boolean> {
+  // Drop the outgoing session before the active server changes so no request can carry its tokens
+  // to the new server (or the new server's address with the old tokens).
+  useSessionStore.setState({ serverId: null, tokens: null, user: null, about: null });
   useServerStore.getState().setActive(serverId);
   return restoreSession();
 }
@@ -137,13 +146,16 @@ export async function signOut(): Promise<void> {
       .catch(() => undefined);
   }
   await clearNativeCookies();
+  const serverId = useSessionStore.getState().serverId;
   await useSessionStore.getState().end(true);
+  await wipeServerData(serverId);
 }
 
 /** Leaves the current session intact and opens the sign-in form for another server. */
 export async function addServer(): Promise<void> {
   useServerStore.getState().setActive(null);
   await useSessionStore.getState().end(false);
+  await wipeSessionCaches();
 }
 
 /** Revokes a saved server's session where possible and deletes everything kept for it. */
@@ -168,6 +180,7 @@ export async function forgetServer(serverId: string): Promise<void> {
   await clearTokens(serverId);
   useProjectStore.getState().forgetServer(serverId);
   useServerStore.getState().remove(serverId);
+  await wipeServerData(serverId);
 }
 
 export { normalizeServerUrl };

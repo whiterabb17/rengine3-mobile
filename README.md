@@ -6,13 +6,16 @@ Built with Expo SDK 54, expo-router, React Query and zustand.
 
 ## What it does
 
+<p align="center"><img src=".github/dashboard-screenshot.png" alt="The dashboard: surface totals, findings by severity and the world map of IP addresses" width="320" /></p>
+
 - **Sign in** with the same account as the web app, including two-factor codes. Save several servers and switch between them without signing out.
 - **Projects**: pick a project from the header; every screen follows it.
-- **Dashboard**: findings by severity, the "act on first" queue (KEV first), surface totals and recent activity, over 7, 14 or 30 days.
+- **Dashboard**: findings by severity, the "act on first" queue (KEV first), surface totals, recent activity and a rotating world globe of where your IP addresses sit, over 7, 14 or 30 days. A scope bar narrows it to chosen targets, an organization or a tag.
 - **Targets**: search, add (with live validation), open a target's results, and start a scan from it.
-- **Scans**: filter by state, follow a scan's stages and live events, pause, resume or cancel, and launch scans with an engine and intensity.
-- **Surface**: web assets, endpoints, services, IP addresses, vulnerabilities, software CVEs and secrets, each searchable with the reNgine query language (`severity:critical is:new`, `port:22`, …) and scoped to a project, target or scan.
-- **Findings**: severity, CVE and KEV, EPSS, CVSS, description, remediation, request and response, a copyable curl command, and triage.
+- **Scans**: filter by state, follow a scan's stages and live events, inspect the commands each stage ran, pause, resume or cancel, launch scans with an engine and intensity, and compare a run with an earlier one.
+- **Exports**: export a result list or a whole scan as CSV, JSON, text or a zip, follow its progress, then download and share it.
+- **Surface**: web assets, endpoints, services, IP addresses, vulnerabilities, software CVEs and secrets, each searchable with the reNgine query language (`severity:critical is:new`, `port:22`, …) and scoped to a project, target or scan. Filter by facet, sort, group on the server, long-press to select rows to copy, hide, export or triage, and open a detail sheet for any row.
+- **Findings**: severity, CVE and KEV, EPSS, CVSS, description, remediation, request and response, a copyable curl command, and triage one at a time or in bulk with a reason. Tabs show the evidence, every finding of the same check, and exploit intelligence.
 - **Notifications**: an inbox in the app, plus background checks that raise system notifications while the app is closed.
 - **What's new**: changes since your last visit or over a window, and a "caught up" mark shared with the web app.
 - **Live updates**: an event stream keeps scans, the dashboard and the inbox current while the app is open.

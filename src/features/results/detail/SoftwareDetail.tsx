@@ -1,3 +1,4 @@
+import { filterToken } from '../query';
 import { View } from 'react-native';
 import { Badge, SeverityBadge, Text } from '@/components/ui';
 import type { SoftwareCve } from '@/types/api';
@@ -30,9 +31,9 @@ export function SoftwareDetail({ item, onFilter }: { item: SoftwareCve; onFilter
       <Section title="Narrow to">
         <FilterChips
           items={[
-            { label: item.cve, token: `cve:${item.cve}` },
-            { label: item.product, token: `product:${item.product}` },
-            ...(item.vendor ? [{ label: item.vendor, token: `vendor:${item.vendor}` }] : []),
+            { label: item.cve, token: filterToken('cve', String(item.cve)) },
+            { label: item.product, token: filterToken('product', String(item.product)) },
+            ...(item.vendor ? [{ label: item.vendor, token: filterToken('vendor', String(item.vendor)) }] : []),
           ]}
           onFilter={onFilter}
         />

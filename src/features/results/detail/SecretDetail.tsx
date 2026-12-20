@@ -1,3 +1,4 @@
+import { filterToken } from '../query';
 import { useQuery } from '@tanstack/react-query';
 import { ActivityIndicator, View } from 'react-native';
 import { get } from '@/api/client';
@@ -52,8 +53,8 @@ export function SecretDetail({ item, scope, onFilter }: Props) {
       <Section title="Narrow to">
         <FilterChips
           items={[
-            { label: `vendor:${d.vendor}`, token: `vendor:${d.vendor}` },
-            { label: `host:${d.host}`, token: `host:${d.host}` },
+            { label: `vendor:${d.vendor}`, token: filterToken('vendor', String(d.vendor)) },
+            { label: `host:${d.host}`, token: filterToken('host', String(d.host)) },
           ]}
           onFilter={onFilter}
         />

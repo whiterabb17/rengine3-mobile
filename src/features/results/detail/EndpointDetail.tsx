@@ -1,3 +1,4 @@
+import { filterToken } from '../query';
 import { useQuery } from '@tanstack/react-query';
 import { ActivityIndicator, View } from 'react-native';
 import { get } from '@/api/client';
@@ -48,14 +49,14 @@ export function EndpointDetail({ item, scope, onFilter }: Props) {
       </Section>
 
       <Section title="Parameters">
-        <FilterChips items={d.params.map((p) => ({ label: p, token: `param:${p}` }))} onFilter={onFilter} />
+        <FilterChips items={d.params.map((p) => ({ label: p, token: filterToken('param', String(p)) }))} onFilter={onFilter} />
         {!d.params.length ? <Text tone="muted">No parameters seen.</Text> : null}
       </Section>
 
       <Section title="Discovered by">
         <KV label="Primary" value={d.primary_source} />
         <FilterChips
-          items={(d.sources ?? []).map((s) => ({ label: s, token: `source:${s}` }))}
+          items={(d.sources ?? []).map((s) => ({ label: s, token: filterToken('source', String(s)) }))}
           onFilter={onFilter}
         />
       </Section>

@@ -1,3 +1,4 @@
+import { filterToken } from '../query';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { AuthedImage } from '@/components/AuthedImage';
@@ -44,13 +45,13 @@ export function ServiceDetail({ item, onFilter }: { item: Service; onFilter: (to
         </Section>
       ) : null}
       <Section title={`Hosts (${item.host_count})`}>
-        <FilterChips items={item.hosts.map((h) => ({ label: h, token: `host:${h}` }))} onFilter={onFilter} />
+        <FilterChips items={item.hosts.map((h) => ({ label: h, token: filterToken('host', String(h)) }))} onFilter={onFilter} />
       </Section>
       <Section title="Narrow to">
         <FilterChips
           items={[
-            { label: `ip:${item.ip}`, token: `ip:${item.ip}` },
-            { label: `port:${item.port}`, token: `port:${item.port}` },
+            { label: `ip:${item.ip}`, token: filterToken('ip', String(item.ip)) },
+            { label: `port:${item.port}`, token: filterToken('port', String(item.port)) },
           ]}
           onFilter={onFilter}
         />

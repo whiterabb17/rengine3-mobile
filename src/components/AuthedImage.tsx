@@ -2,10 +2,9 @@ import { Image, type ImageContentFit } from 'expo-image';
 import { ImageOff } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { refreshSession } from '@/api/client';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius } from '@/theme/tokens';
-import { authedSource } from '@/utils/files';
+import { authedSource, refreshIfUnauthorized } from '@/utils/files';
 
 export const SCREENSHOT_PATH = '/media/screenshot';
 
@@ -31,8 +30,7 @@ export function AuthedImage({ path, style, contentFit = 'cover', onPress, access
       setFailed(true);
       return;
     }
-    const result = await refreshSession();
-    if (result === 'ok') setAttempt(1);
+    if (await refreshIfUnauthorized(SCREENSHOT_PATH, { path })) setAttempt(1);
     else setFailed(true);
   };
 

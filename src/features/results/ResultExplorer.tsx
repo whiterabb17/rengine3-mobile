@@ -302,7 +302,7 @@ export function ResultExplorer({
         scanId={scanId}
         targetId={targetId ?? (!scanId && filter.targets.length === 1 ? filter.targets[0].id : undefined)}
         filters={filterBody(dimension, state)}
-        ids={[...selected.values()].map((r) => r.id).filter((v): v is string => typeof v === 'string')}
+        ids={[...selected.keys()]}
         scopeNote={!scanId && !targetId && (filter.targets.length > 1 || !!filter.organization || !!filter.tag)}
       />
       <FacetSheet

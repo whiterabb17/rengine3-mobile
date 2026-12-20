@@ -1,3 +1,4 @@
+import { filterToken } from '../query';
 import { View } from 'react-native';
 import { Badge, Text } from '@/components/ui';
 import type { IpGroup } from '@/types/api';
@@ -21,7 +22,7 @@ export function IpDetail({ item, onFilter }: { item: IpGroup; onFilter: (token: 
       </Section>
       <Section title="Reverse DNS">
         {item.ptr_hostnames.length ? (
-          <FilterChips items={item.ptr_hostnames.map((h) => ({ label: h, token: `host:${h}` }))} onFilter={onFilter} />
+          <FilterChips items={item.ptr_hostnames.map((h) => ({ label: h, token: filterToken('host', String(h)) }))} onFilter={onFilter} />
         ) : (
           <Text tone="muted">No PTR records.</Text>
         )}
@@ -37,7 +38,7 @@ export function IpDetail({ item, onFilter }: { item: IpGroup; onFilter: (token: 
         {!item.ports?.length ? <Text tone="muted">No open ports.</Text> : null}
       </Section>
       <Section title={`Hosts (${item.host_count})`}>
-        <FilterChips items={item.hosts.map((h) => ({ label: h, token: `host:${h}` }))} onFilter={onFilter} />
+        <FilterChips items={item.hosts.map((h) => ({ label: h, token: filterToken('host', String(h)) }))} onFilter={onFilter} />
       </Section>
     </>
   );

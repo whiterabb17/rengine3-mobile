@@ -1,3 +1,4 @@
+import { filterToken } from '../query';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -69,12 +70,12 @@ export function WebAssetDetail({ item, scope, onFilter }: Props) {
       </Section>
 
       <Section title="Technology">
-        <FilterChips items={item.tech.map((t) => ({ label: t, token: `tech:${t}` }))} onFilter={onFilter} />
+        <FilterChips items={item.tech.map((t) => ({ label: t, token: filterToken('tech', String(t)) }))} onFilter={onFilter} />
       </Section>
 
       <Section title="Addresses">
         <FilterChips
-          items={item.resolved_ips.map((ip) => ({ label: ip, token: `ip:${ip}` }))}
+          items={item.resolved_ips.map((ip) => ({ label: ip, token: filterToken('ip', String(ip)) }))}
           onFilter={onFilter}
         />
       </Section>

@@ -18,6 +18,28 @@ export function authedSource(path: string, params: Record<string, unknown> = {})
   };
 }
 
+/**
+ * Refreshes the session only when the server answers 401 for this path. A missing file or a server error
+ * is not an authentication problem and must not rotate the refresh token.
+ */
+export async function refreshIfUnauthorized(path: string, params: Record<string, unknown> = {}): Promise<boolean> {
+  const source = authedSource(path, params);
+  if (!source) return false;
+  const stale = source.headers.Authorization.slice('Bearer '.length);
+  const controller = new AbortController();
+  let status = 0;
+  try {
+    const response = await fetch(source.uri, { headers: source.headers, signal: controller.signal });
+    status = response.status;
+  } catch {
+    return false;
+  } finally {
+    controller.abort();
+  }
+  if (status !== 401) return false;
+  return (await refreshSession(stale)) === 'ok';
+}
+
 /** Strips characters Android and share targets reject from a server-provided name. */
 export function safeFilename(name: string): string {
   const cleaned = name.replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^\.+/, '');
@@ -45,8 +67,7 @@ export async function downloadToCache(
   try {
     await attempt();
   } catch (error) {
-    const result = await refreshSession();
-    if (result !== 'ok') throw error;
+    if (!(await refreshIfUnauthorized(path, params))) throw error;
     await attempt();
   }
   return target;

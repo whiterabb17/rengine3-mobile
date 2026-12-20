@@ -9,6 +9,7 @@ import type {
   Vulnerability,
   WebAsset,
 } from '@/types/api';
+import { maskSecret } from '@/utils/secrets';
 import { Badge, ListRow, SeverityBadge, Text } from './ui';
 
 export const VULN_STATES = ['open', 'confirmed', 'false_positive', 'accepted'] as const;
@@ -220,7 +221,7 @@ export function SecretRow({ item, onPress, onLongPress, selected }: RowProps<Sec
           {item.is_new ? <Badge label="New" tone="info" /> : null}
           <Badge label={item.vendor} />
           <Text variant="mono" tone="muted">
-            {item.value}
+            {maskSecret(item.value)}
           </Text>
         </Meta>
       }

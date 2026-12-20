@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ExternalLink } from 'lucide-react-native';
 import { intelApi, resultsApi, type ResultScope } from '@/api/resources';
 import { VULN_STATE_LABELS } from '@/components/ResultRows';
@@ -8,6 +8,7 @@ import { Badge, Button, Card, ErrorState, SeverityBadge, SkeletonList, Text } fr
 import { quoteValue } from '@/features/results/query';
 import type { IntelSignal, Vulnerability } from '@/types/api';
 import { formatDateTime, timeAgo } from '@/utils/format';
+import { openExternalUrl } from '@/utils/links';
 
 function signalTone(tone: string) {
   const t = tone.toLowerCase();
@@ -172,7 +173,7 @@ export function IntelTab({ findingId }: { findingId: string }) {
               size="sm"
               style={styles.link}
               icon={<ExternalLink size={14} />}
-              onPress={() => /^https?:\/\//i.test(p.url) && void Linking.openURL(p.url)}
+              onPress={() => void openExternalUrl(p.url)}
             />
           ))}
         </Card>

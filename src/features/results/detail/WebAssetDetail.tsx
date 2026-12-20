@@ -32,6 +32,8 @@ export function WebAssetDetail({ item, scope, onFilter }: Props) {
       get<HttpAssetDetail>(`/http-assets/${encodeURIComponent(assetId ?? '')}${toQuery({ project_id: scope.projectId })}`),
     enabled: !!item.http_url && !!assetId,
     retry: false,
+    // Response bodies can hold secrets; do not keep them once the sheet closes.
+    gcTime: 0,
   });
   const headers = http.data
     ? Object.entries(http.data.response_headers ?? {})

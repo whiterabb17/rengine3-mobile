@@ -117,6 +117,11 @@ export function onProjectLost(listener: () => void): () => void {
   return () => projectLostListeners.delete(listener);
 }
 
+/** Lets code outside axios (native downloads) raise the same refusal and lost-project signals. */
+export function reportApiError(error: ApiError) {
+  announce(error);
+}
+
 function announce(error: ApiError) {
   if (isFeatureRefusal(error.status, error.message)) {
     for (const listener of featureRefusedListeners) listener(error.message);

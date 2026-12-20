@@ -50,9 +50,14 @@ export function notGranted(label: string): string {
 
 const REFUSAL_SUFFIX = notGranted('');
 
+/** What the server answers when an account without the secrets grant asks for secret values. */
+export const SECRETS_MASKED = 'Secret values are masked for this account.';
+
 /** A 403 the feature gate wrote for the signed-in account. */
 export function isFeatureRefusal(status: number, message: string): boolean {
-  return status === 403 && message.endsWith(REFUSAL_SUFFIX) && message.length > REFUSAL_SUFFIX.length;
+  if (status !== 403) return false;
+  if (message === SECRETS_MASKED) return true;
+  return message.endsWith(REFUSAL_SUFFIX) && message.length > REFUSAL_SUFFIX.length;
 }
 
 export const PROJECT_NOT_FOUND = 'Project not found.';

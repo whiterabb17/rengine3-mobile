@@ -24,6 +24,7 @@ import { wipeSessionCaches } from '@/auth/wipe';
 import { toast, ToastHost } from '@/components/ui';
 import { refusalReload } from '@/config/features';
 import { useCurrentProject } from '@/hooks/useProject';
+import { useAppSwitcherVeil } from '@/hooks/useSensitiveScreen';
 import { useLiveEvents } from '@/live/useLiveEvents';
 import { registerNotificationTask, unregisterNotificationTask } from '@/notifications/background';
 import { configureNotifications, ensurePermission } from '@/notifications/local';
@@ -85,6 +86,8 @@ function Shell() {
 
   useAuthRedirect(status, segments[0]);
   useSignedOutWipe(status);
+  useAppSwitcherVeil();
+  useGrantEviction();
   useScopeReset();
   useAccessReconcile();
   useLiveEvents();
@@ -149,6 +152,23 @@ function useSignedOutWipe(status: string) {
   useEffect(() => {
     if (status === 'signedOut') void wipeSessionCaches();
   }, [status]);
+}
+
+/** When grants change, rows cached under the old grants (secret values, evidence) must not be served again. */
+function useGrantEviction() {
+  const client = useQueryClient();
+  const grants = useSessionStore((s) =>
+    s.user ? [...(s.user.effective_features ?? [])].sort().join(',') : null,
+  );
+  const previous = useRef(grants);
+  useEffect(() => {
+    if (previous.current !== null && grants !== null && previous.current !== grants) {
+      client.removeQueries({
+        predicate: (q) => /^(detail|finding|results)/.test(String(q.queryKey[0])),
+      });
+    }
+    if (grants !== null) previous.current = grants;
+  }, [client, grants]);
 }
 
 /** Cached rows belong to one server and one project; drop them when either changes. */

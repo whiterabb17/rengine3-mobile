@@ -1,9 +1,10 @@
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Badge, Button, Card, Logo, Screen, Text } from '@/components/ui';
 import { useActiveServer } from '@/store/useServerStore';
 import { useSessionStore } from '@/store/useSessionStore';
+import { openExternalUrl } from '@/utils/links';
 
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
@@ -46,7 +47,7 @@ export default function AboutScreen() {
             title="Documentation"
             variant="outline"
             size="sm"
-            onPress={() => void Linking.openURL(about.documentation_url)}
+            onPress={() => void openExternalUrl(about.documentation_url)}
           />
         ) : null}
       </Card>

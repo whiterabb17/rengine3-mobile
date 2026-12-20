@@ -1,11 +1,19 @@
 import MockAdapter from 'axios-mock-adapter';
+import * as Clipboard from 'expo-clipboard';
 import { api, get } from '@/api/client';
 import { saveTokens } from '@/auth/tokenStore';
 import { pairedSession } from '@/auth/pairing';
+import { isFeatureRefusal, SECRETS_MASKED } from '@/config/features';
 import { useServerStore } from '@/store/useServerStore';
 import { useSessionStore } from '@/store/useSessionStore';
+import { copySensitiveText } from '@/utils/clipboard';
 import { authedSource } from '@/utils/files';
+import { safeExternalUrl } from '@/utils/links';
+import { maskSecret, scrubSecret } from '@/utils/secrets';
 
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(), getStringAsync: jest.fn() }));
+
+const BULLETS = '\u2022'.repeat(8);
 const A = 'https://a.example/api/v1';
 const B = 'https://b.example/api/v1';
 const mock = new MockAdapter(api);
@@ -82,5 +90,64 @@ describe('token pairing', () => {
     await expect(get('/scans')).rejects.toMatchObject({ message: 'The session changed. Try again.' });
     expect(refresh).not.toHaveBeenCalled();
     expect(retried).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('secret display', () => {
+  it('masks a value, keeping a short prefix only for long ones', () => {
+    expect(maskSecret('AKIAABCDEFGHIJKLMNOP')).toBe(`AKIA${BULLETS}`);
+    expect(maskSecret('hunter2')).toBe(BULLETS);
+    expect(maskSecret('')).toBe('');
+  });
+
+  it('scrubs every occurrence of the value from context', () => {
+    expect(scrubSecret('key=abc123 and again abc123', 'abc123')).toBe(`key=${BULLETS} and again ${BULLETS}`);
+    expect(scrubSecret('nothing here', 'abc123')).toBe('nothing here');
+    expect(scrubSecret(null, 'abc123')).toBe('');
+  });
+});
+
+describe('feature refusals', () => {
+  it('treats the secrets-masked answer as a grant change', () => {
+    expect(isFeatureRefusal(403, SECRETS_MASKED)).toBe(true);
+    expect(isFeatureRefusal(403, 'Scanning is not granted to this account.')).toBe(true);
+    expect(isFeatureRefusal(500, SECRETS_MASKED)).toBe(false);
+    expect(isFeatureRefusal(403, 'Forbidden')).toBe(false);
+  });
+});
+
+describe('external links', () => {
+  it('opens only http and https addresses', () => {
+    expect(safeExternalUrl('https://docs.example/a?b=1')).toBe('https://docs.example/a?b=1');
+    expect(safeExternalUrl('http://docs.example')).toBe('http://docs.example/');
+    expect(safeExternalUrl('intent://scan#Intent;end')).toBeNull();
+    expect(safeExternalUrl('javascript:alert(1)')).toBeNull();
+    expect(safeExternalUrl('file:///etc/passwd')).toBeNull();
+    expect(safeExternalUrl('rengine3://project?x=1')).toBeNull();
+    expect(safeExternalUrl('not a url')).toBeNull();
+    expect(safeExternalUrl(null)).toBeNull();
+  });
+});
+
+describe('sensitive clipboard', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('empties the clipboard after the delay only if it still holds the copied text', async () => {
+    let held = '';
+    (Clipboard.setStringAsync as jest.Mock).mockImplementation(async (v: string) => {
+      held = v;
+    });
+    (Clipboard.getStringAsync as jest.Mock).mockImplementation(async () => held);
+
+    await copySensitiveText('s3cret', 1000);
+    expect(held).toBe('s3cret');
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(held).toBe('');
+
+    await copySensitiveText('s3cret', 1000);
+    held = 'something else the user copied';
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(held).toBe('something else the user copied');
   });
 });

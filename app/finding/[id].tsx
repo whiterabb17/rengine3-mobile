@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import * as Clipboard from 'expo-clipboard';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { IntelTab, SameCheckTab } from '@/features/findings/FindingTabs';
 import { Copy, ExternalLink } from 'lucide-react-native';
 import { resultsApi, type ResultScope } from '@/api/resources';
@@ -20,11 +19,14 @@ import {
   Text,
   toast,
 } from '@/components/ui';
+import { useSensitiveScreen } from '@/hooks/useSensitiveScreen';
 import { useFeature } from '@/store/useSessionStore';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius } from '@/theme/tokens';
 import type { Project, Vulnerability } from '@/types/api';
+import { copySensitiveText } from '@/utils/clipboard';
 import { formatDateTime } from '@/utils/format';
+import { openExternalUrl } from '@/utils/links';
 
 export default function FindingScreen() {
   return <ProjectGate>{(project) => <Finding project={project} />}</ProjectGate>;
@@ -46,6 +48,7 @@ function Code({ value }: { value: string }) {
 }
 
 function Finding({ project }: { project: Project }) {
+  useSensitiveScreen();
   const c = useColors();
   const { id, scanId } = useLocalSearchParams<{ id: string; scanId?: string }>();
   const scope: ResultScope = { projectId: project.id, scanId };
@@ -169,8 +172,8 @@ function Finding({ project }: { project: Project }) {
                   icon={<Copy size={14} color={c.foreground} />}
                   accessibilityLabel="Copy curl command"
                   onPress={async () => {
-                    await Clipboard.setStringAsync(v.curl_command!);
-                    toast.success('Copied');
+                    await copySensitiveText(v.curl_command!);
+                    toast.success('Copied. The clipboard clears in a minute.');
                   }}
                 />
               }
@@ -201,7 +204,7 @@ function Finding({ project }: { project: Project }) {
                     size="sm"
                     style={styles.link}
                     icon={<ExternalLink size={14} color={c.primary} />}
-                    onPress={() => void Linking.openURL(ref)}
+                    onPress={() => void openExternalUrl(ref)}
                   />
                 ))}
             </Card>

@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { refreshSession } from '@/api/client';
+import { ApiError, extractErrorMessage, refreshSession, reportApiError } from '@/api/client';
 import { apiBase, toQuery } from '@/api/url';
 import { pairedSession } from '@/auth/pairing';
 import { useSessionStore } from '@/store/useSessionStore';
@@ -97,6 +97,28 @@ export function clearStagedFiles(): void {
   }
 }
 
+/**
+ * The native downloader reports only that a request failed. Ask the server why, so a refusal such as a
+ * missing grant reaches the user (and the access reconciler) instead of a generic error.
+ */
+async function explainFailure(path: string, params: Record<string, unknown>, original: unknown): Promise<unknown> {
+  const source = authedSource(path, params);
+  if (!source) return original;
+  const controller = new AbortController();
+  try {
+    const response = await fetch(source.uri, { headers: source.headers, signal: controller.signal });
+    if (response.ok) return original;
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const error = new ApiError(extractErrorMessage(body?.detail, response.status), response.status);
+    reportApiError(error);
+    return error;
+  } catch {
+    return original;
+  } finally {
+    controller.abort();
+  }
+}
+
 /** Downloads an authenticated server file into the app cache, refreshing an expired session once. */
 async function download(
   path: string,
@@ -115,7 +137,7 @@ async function download(
     try {
       await attempt();
     } catch (error) {
-      if (!(await refreshIfUnauthorized(path, params, used))) throw error;
+      if (!(await refreshIfUnauthorized(path, params, used))) throw await explainFailure(path, params, error);
       await attempt();
     }
   } catch (error) {

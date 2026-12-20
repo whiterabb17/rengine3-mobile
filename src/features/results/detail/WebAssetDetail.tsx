@@ -24,11 +24,13 @@ export function WebAssetDetail({ item, scope, onFilter }: Props) {
     queryFn: () =>
       get<SubdomainCorrelation>(`/subdomains/correlation${scopeQuery(scope, { name: item.name })}`),
   });
-  const assetId = correlation.data?.primary_asset?.id ?? item.id;
+  // The row id is the subdomain's; the HTTP asset id comes from the correlation.
+  const assetId = correlation.data?.primary_asset?.id;
   const http = useQuery({
     queryKey: ['detail', 'http-asset', scope.projectId, assetId],
-    queryFn: () => get<HttpAssetDetail>(`/http-assets/${encodeURIComponent(assetId)}${toQuery({ project_id: scope.projectId })}`),
-    enabled: !!item.http_url,
+    queryFn: () =>
+      get<HttpAssetDetail>(`/http-assets/${encodeURIComponent(assetId ?? '')}${toQuery({ project_id: scope.projectId })}`),
+    enabled: !!item.http_url && !!assetId,
     retry: false,
   });
   const headers = http.data

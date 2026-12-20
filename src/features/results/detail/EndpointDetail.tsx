@@ -2,7 +2,8 @@ import { filterToken } from '../query';
 import { useQuery } from '@tanstack/react-query';
 import { ActivityIndicator, View } from 'react-native';
 import { get } from '@/api/client';
-import { scopeQuery, type ResultScope } from '@/api/resources';
+import type { ResultScope } from '@/api/resources';
+import { toQuery } from '@/api/url';
 import { Badge, Text } from '@/components/ui';
 import { statusTone } from '@/components/ResultRows';
 import type { EndpointDetail as Detail, EndpointRow } from '@/types/api';
@@ -17,7 +18,7 @@ interface Props {
 export function EndpointDetail({ item, scope, onFilter }: Props) {
   const query = useQuery({
     queryKey: ['detail', 'endpoint', scope.projectId, item.id],
-    queryFn: () => get<Detail>(`/endpoints/${encodeURIComponent(item.id)}${scopeQuery(scope)}`),
+    queryFn: () => get<Detail>(`/endpoints/${encodeURIComponent(item.id)}${toQuery({ scan_id: item.scan_id })}`),
   });
   const d = query.data ?? (item as Partial<Detail> & EndpointRow);
 

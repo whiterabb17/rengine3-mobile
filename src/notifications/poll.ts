@@ -1,8 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearNativeCookies, extractTokens, REFRESH_COOKIE } from '@/api/cookies';
-import { apiBase } from '@/api/url';
+import { apiBase, originOf } from '@/api/url';
 import { transportAllowed } from '@/auth/pairing';
-import { coordinateRefresh, loadTokens, REFRESH_TIMEOUT_MS } from '@/auth/tokenStore';
+import {
+  coordinateRefresh,
+  isSessionEnding,
+  isSessionEndingStored,
+  loadTokens,
+  REFRESH_TIMEOUT_MS,
+} from '@/auth/tokenStore';
 import type { AppNotification, Page } from '@/types/api';
 
 interface StoredServers {
@@ -48,8 +54,12 @@ export async function pollServerNotifications(
 ): Promise<{ serverId: string | null; items: AppNotification[] }> {
   const server = await readStoredActiveServer();
   if (!server) return { serverId: null, items: [] };
-  // Never send a session over plain http to a server the user did not allow it for.
+  // Never send a session over plain http to a server the user did not allow it for, or while
+  // its session is being torn down.
   if (!transportAllowed(server)) return { serverId: server.id, items: [] };
+  if (isSessionEnding(server.id) || (await isSessionEndingStored(server.id))) {
+    return { serverId: server.id, items: [] };
+  }
   let tokens = await loadTokens(server.id);
   if (!tokens) return { serverId: server.id, items: [] };
   const base = apiBase(server.url);
@@ -72,6 +82,8 @@ export async function pollServerNotifications(
   if (response.status === 401) {
     const outcome = await coordinateRefresh(server.id, tokens.access, async (current) => {
       try {
+        // A leftover native cookie would otherwise ride along with the one set by hand.
+        await clearNativeCookies();
         const refreshed = await fetchWithTimeout(
           fetchImpl,
           `${base}/auth/refresh`,
@@ -80,6 +92,8 @@ export async function pollServerNotifications(
         );
         if (refreshed.status === 401 || refreshed.status === 403) return { status: 'expired' };
         if (!refreshed.ok) return { status: 'error' };
+        // The platform follows redirects; tokens from another address are not this server's.
+        if (originOf(refreshed.url) && originOf(refreshed.url) !== originOf(base)) return { status: 'error' };
         const rotated = await extractTokens(
           { 'set-cookie': refreshed.headers.get('set-cookie') },
           base,

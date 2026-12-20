@@ -3,6 +3,7 @@ import { Copy } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Chip, Text, toast } from '@/components/ui';
+import { copySensitiveText } from '@/utils/clipboard';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius } from '@/theme/tokens';
 
@@ -17,8 +18,10 @@ export function Section({ title, children }: { title: string; children: ReactNod
   );
 }
 
-export async function copyText(text: string, label = 'Value') {
-  await Clipboard.setStringAsync(text);
+/** `sensitive` text (secret values) is cleared from the clipboard after a minute. */
+export async function copyText(text: string, label = 'Value', sensitive = false) {
+  if (sensitive) await copySensitiveText(text);
+  else await Clipboard.setStringAsync(text);
   toast.success(`${label} copied`);
 }
 
@@ -49,12 +52,22 @@ export function KV({ label, value, mono }: { label: string; value: ReactNode; mo
 }
 
 /** A monospace block that scrolls sideways and copies on demand. */
-export function CodeBlock({ text, label, max = 4000 }: { text: string; label: string; max?: number }) {
+export function CodeBlock({
+  text,
+  label,
+  max = 4000,
+  sensitive = false,
+}: {
+  text: string;
+  label: string;
+  max?: number;
+  sensitive?: boolean;
+}) {
   const c = useColors();
   const shown = text.length > max ? `${text.slice(0, max)}\n… ${text.length - max} more characters` : text;
   return (
     <View style={[styles.code, { backgroundColor: c.codeSurface, borderColor: c.border }]}>
-      <Pressable onPress={() => void copyText(text, label)} hitSlop={8} style={styles.copy} accessibilityLabel={`Copy ${label}`}>
+      <Pressable onPress={() => void copyText(text, label, sensitive)} hitSlop={8} style={styles.copy} accessibilityLabel={`Copy ${label}`}>
         <Copy size={14} color={c.mutedForeground} />
       </Pressable>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>

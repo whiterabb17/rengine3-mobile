@@ -1,16 +1,28 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ShieldAlert } from 'lucide-react-native';
 import { signIn, switchServer } from '@/api/auth';
 import { isHttps, normalizeServerUrl } from '@/api/url';
 import { usePendingLogin } from '@/auth/pendingLogin';
+import { currentAuthPhase } from '@/auth/sessionFlags';
 import { Button, Card, Input, ListRow, Logo, Text } from '@/components/ui';
 import { useServerStore } from '@/store/useServerStore';
+import { clearMemoryTokens, useSessionStore } from '@/store/useSessionStore';
 import { useColors } from '@/theme/ThemeProvider';
 
 export default function LoginScreen() {
+  // Hard backstop: landing on the login page always clears any tokens still in memory, even if an
+  // internal teardown function has not finished its async steps yet.
+  useEffect(() => {
+    const phase = currentAuthPhase();
+    if (phase === 'signingIn' || phase === 'restoring') return;
+    clearMemoryTokens();
+    if (useSessionStore.getState().status === 'signedIn') {
+      useSessionStore.setState({ status: 'signedOut', serverId: null, tokens: null, user: null, about: null });
+    }
+  }, []);
   const c = useColors();
   const servers = useServerStore((s) => s.servers);
   const activeId = useServerStore((s) => s.activeId);
@@ -134,7 +146,8 @@ export default function LoginScreen() {
                   key={s.id}
                   title={s.label}
                   subtitle={`${s.username} · ${s.url}`}
-                  onPress={() => {
+                  chevron
+                  onPress={busy ? undefined : () => {
                     // A server with a live session opens straight away; otherwise fill the form.
                     setServerUrl(s.url);
                     setAllowHttp(!!s.allowHttp);

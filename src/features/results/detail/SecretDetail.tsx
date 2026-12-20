@@ -95,7 +95,7 @@ export function SecretDetail({ item, scope, onFilter }: Props) {
       </Section>
       {shownContext ? (
         <Section title="Context">
-          <CodeBlock text={shownContext} label="Context" />
+          <CodeBlock text={shownContext} label="Context" sensitive={showValue} />
         </Section>
       ) : null}
       {query.error ? (

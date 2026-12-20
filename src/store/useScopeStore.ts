@@ -51,7 +51,7 @@ export const useScopeStore = create<ScopeState>()(
         }),
       forgetServer: (serverId) =>
         set((s) => ({
-          scopes: Object.fromEntries(Object.entries(s.scopes).filter(([k]) => !k.startsWith(`:`))),
+          scopes: Object.fromEntries(Object.entries(s.scopes).filter(([k]) => !k.startsWith(serverId + ':'))),
         })),
     }),
     { name: 'rengine3.scope', storage: createJSONStorage(() => AsyncStorage) },

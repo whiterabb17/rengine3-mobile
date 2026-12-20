@@ -26,6 +26,9 @@ describe('normalizeServerUrl', () => {
   it('finds the origin a response came from', () => {
     expect(originOf('https://A.example:8443/api/v1/auth/refresh?x=1')).toBe('https://a.example:8443');
     expect(originOf('http://a.example/x')).toBe('http://a.example');
+    expect(originOf('https://a.example:443/api/v1')).toBe('https://a.example');
+    expect(originOf('http://a.example:80/x')).toBe('http://a.example');
+    expect(originOf('https://a.example:80/x')).toBe('https://a.example:80');
     expect(originOf('/auth/refresh')).toBe('');
     expect(originOf(undefined)).toBe('');
   });

@@ -1,6 +1,13 @@
 import { create } from 'zustand';
-import type { SessionTokens } from '@/api/cookies';
-import { clearTokens, saveTokens, subscribeTokenRefresh } from '@/auth/tokenStore';
+import { clearNativeCookies, type SessionTokens } from '@/api/cookies';
+import { usePendingLogin } from '@/auth/pendingLogin';
+import {
+  clearTokens,
+  clearUnsavedTokens,
+  isSessionEnding,
+  saveTokens,
+  subscribeTokenRefresh,
+} from '@/auth/tokenStore';
 import { holdsFeature, type Feature } from '@/config/features';
 import type { About, User } from '@/types/api';
 
@@ -12,7 +19,8 @@ interface SessionState {
   tokens: SessionTokens | null;
   user: User | null;
   about: About | null;
-  start: (serverId: string, tokens: SessionTokens) => Promise<void>;
+  /** Saves and activates a new session; false when `isCurrent` turned false while it was saved. */
+  start: (serverId: string, tokens: SessionTokens, isCurrent?: () => boolean) => Promise<boolean>;
   setTokens: (tokens: SessionTokens) => Promise<void>;
   setUser: (user: User | null) => void;
   setAbout: (about: About | null) => void;
@@ -26,9 +34,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   tokens: null,
   user: null,
   about: null,
-  start: async (serverId, tokens) => {
+  start: async (serverId, tokens, isCurrent = () => true) => {
     await saveTokens(serverId, tokens);
+    // Saving can wait on a teardown; a switch, sign-out or removal started meanwhile wins.
+    if (!isCurrent() || isSessionEnding(serverId)) return false;
     set({ serverId, tokens, status: 'signedIn', user: null, about: null });
+    return true;
   },
   setTokens: async (tokens) => {
     const { serverId } = get();
@@ -46,6 +57,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
 // Keep the foreground store aligned when a background refresh rotates or clears the active tokens.
 subscribeTokenRefresh((serverId, tokens) => {
+  if (isSessionEnding(serverId)) return;
   const state = useSessionStore.getState();
   if (state.serverId !== serverId || state.status !== 'signedIn') return;
   if (tokens) {
@@ -62,6 +74,22 @@ subscribeTokenRefresh((serverId, tokens) => {
     });
   }
 });
+
+/**
+ * Synchronously drops every token held in JS memory (the active session store, unsaved fallback
+ * pairs, and any half-finished MFA login) and scrubs the native cookie jar, leaving saved
+ * SecureStore sessions on other servers untouched. Called on every redirect to `/login` so no
+ * token remains usable in memory while async teardown finishes.
+ */
+export function clearMemoryTokens(): void {
+  const { tokens, user, about } = useSessionStore.getState();
+  if (tokens !== null || user !== null || about !== null) {
+    useSessionStore.setState({ tokens: null, user: null, about: null });
+  }
+  clearUnsavedTokens();
+  usePendingLogin.getState().set(null);
+  void clearNativeCookies();
+}
 
 /** `effective_features` already folds in the superuser role and the instance mode. */
 export function hasFeature(user: User | null, feature: Feature): boolean {

@@ -35,12 +35,18 @@ import {
   type Verb,
 } from '@/features/compare/query';
 import { KV } from '@/features/results/detail/parts';
+import { useSensitiveScreen } from '@/hooks/useSensitiveScreen';
 import { useColors } from '@/theme/ThemeProvider';
 import type { ChangeRow, DimensionDelta, Project } from '@/types/api';
 import { downloadAndShare } from '@/utils/files';
+import { maskSecret, scrubSecret } from '@/utils/secrets';
 import { formatCount, formatDateTime, formatDuration, timeAgo, titleCase } from '@/utils/format';
 
+/** A secret's value is the row title in the secrets dimension; the list shows it masked. */
+const rowTitle = (r: ChangeRow) => (r.dimension === 'secrets' ? maskSecret(r.title) : r.title);
+
 export default function CompareScreen() {
+  useSensitiveScreen();
   return <ProjectGate>{(project) => <Compare project={project} />}</ProjectGate>;
 }
 
@@ -239,7 +245,7 @@ function Compare({ project }: { project: Project }) {
               {items.map((r) => (
                 <ListRow
                   key={`${r.dimension}-${r.key}`}
-                  title={r.title}
+                  title={rowTitle(r)}
                   subtitle={r.subtitle || titleCase(r.signal)}
                   meta={r.severity ? <SeverityBadge severity={r.severity} /> : <Badge label={VERB_LABELS[r.verb as Verb] ?? r.verb} tone={verbTone(r.verb)} />}
                   onPress={() => setRow(r)}
@@ -258,7 +264,7 @@ function Compare({ project }: { project: Project }) {
         </>
       ) : null}
 
-      <Sheet visible={!!row} onClose={() => setRow(null)} title={row?.title ?? ''}>
+      <Sheet visible={!!row} onClose={() => setRow(null)} title={row ? rowTitle(row) : ''}>
         {row ? (
           <View style={styles.detail}>
             <View style={styles.badges}>
@@ -277,14 +283,14 @@ function Compare({ project }: { project: Project }) {
                   {f.label}
                 </Text>
                 <Text variant="mono" style={{ color: c.mutedForeground }} selectable>
-                  {f.before ?? 'none'}
+                  {row.dimension === 'secrets' ? scrubSecret(f.before, row.title) || 'none' : (f.before ?? 'none')}
                 </Text>
                 <Text
                   variant="mono"
                   selectable
                   style={{ color: f.tone === 'up' ? c.success : f.tone === 'down' ? c.destructive : c.foreground }}
                 >
-                  {f.after ?? 'none'}
+                  {row.dimension === 'secrets' ? scrubSecret(f.after, row.title) || 'none' : (f.after ?? 'none')}
                 </Text>
               </View>
             ))}

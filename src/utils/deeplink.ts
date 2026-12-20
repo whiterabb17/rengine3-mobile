@@ -5,7 +5,6 @@
  */
 const ALLOWED_ROOTS = new Set([
   '',
-  'login',
   'scan',
   'target',
   'finding',
@@ -18,15 +17,38 @@ const ALLOWED_ROOTS = new Set([
 ]);
 
 /** The dev client launcher passes a URL of its own; the router must leave it alone. */
-const DEV_CLIENT = /expo-development-client/;
+const DEV_CLIENT = /^[a-z][a-z0-9+.-]*:\/\/expo-development-client(?:[/?]|$)/i;
+
+const isDevBuild = () => typeof __DEV__ !== 'undefined' && __DEV__;
 
 export function sanitizeExternalPath(path: string): string {
-  if (DEV_CLIENT.test(path)) return path;
+  // Only a development build has a launcher, and only a link that is addressed to it.
+  if (isDevBuild() && DEV_CLIENT.test(path)) return path;
   const withoutScheme = path.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
   const withoutQuery = withoutScheme.split(/[?#]/)[0];
-  const segments = withoutQuery.split('/').filter(Boolean);
+  if (withoutQuery.includes('\\')) return '/';
+  const rawSegments = withoutQuery.split('/').filter(Boolean);
+  const segments: string[] = [];
+  for (const raw of rawSegments) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(raw);
+    } catch {
+      return '/';
+    }
+    // Decode before checking so `%2e%2e`, `%2f` or `%5c` cannot traverse out of ALLOWED_ROOTS.
+    if (
+      !decoded ||
+      decoded === '.' ||
+      decoded === '..' ||
+      decoded.includes('/') ||
+      decoded.includes('\\') ||
+      /[\u0000-\u001f\u007f]/.test(decoded)
+    ) {
+      return '/';
+    }
+    segments.push(encodeURIComponent(decoded));
+  }
   if (!ALLOWED_ROOTS.has(segments[0] ?? '')) return '/';
-  // A `..` or encoded separator cannot be used to reach another route.
-  if (segments.some((s) => s === '.' || s === '..' || /%2f|%5c/i.test(s))) return '/';
   return `/${segments.join('/')}`;
 }

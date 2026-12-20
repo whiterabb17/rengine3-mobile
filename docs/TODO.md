@@ -402,7 +402,19 @@ Items marked `[x]` are already shipped in the `v0.1.0` mobile baseline. Items ma
 
 ---
 
-## 14. Suggested Phased Implementation Order
+## 14. Security Follow-ups
+
+Found in the final review of the hardening pass and deferred. Each needs an unlikely timing or failure to trigger.
+
+- [ ] **Unsaved rotated pairs dropped on teardown** (`clearMemoryTokens` in `src/store/useSessionStore.ts`, `src/auth/tokenStore.ts`): when the keystore refuses a rotated pair, the only valid pair lives in `unsaved` while SecureStore keeps the revoked one. `clearMemoryTokens()` clears `unsaved` for every server, so a later restore, switch or poll replays the revoked refresh token and the server revokes all of the user's sessions. Scope the clear to the server being ended, and delete the stale stored pair whenever an unsaved one is dropped.
+- [ ] **iOS keychain upgrade outside token serialization** (`upgradeAccessibility` in `src/auth/tokenStore.ts`): the one-time delete-and-recreate runs outside `runTokenIo`, the refresh lock and the generation/teardown checks. A concurrent refresh can read the item as missing and sign the user out, or the rewrite can restore a pair that sign-out or a refresh just replaced. Run it inside `runTokenIo`, keep the pair in memory meanwhile, and abort when the generation changed or the session is ending.
+- [ ] **Notification tap undoes a newer switch or sign-out** (`follow` in `app/_layout.tsx`): when `switchServer(notifServerId)` returns false because a newer transition superseded it, the fallback switches back to the previous server. Fall back only when that switch failed for lack of a session and no other transition is running.
+- [ ] **Background poll acts on a server torn down mid-request** (`src/notifications/poll.ts`): teardown and the active server are checked only before `/notifications` is fetched. A sign-out, removal or switch during the fetch still writes `lastNotified` and announces items. Re-check teardown, the active server and stored tokens after the fetch.
+- [ ] **Universal / App Links**: `sanitizeExternalPath` reads the first segment after the scheme as the route, so `https://host/scan/1` would open `/`. Adjust it if App Links or Universal Links are added.
+
+---
+
+## 15. Suggested Phased Implementation Order
 
 1. **Phase 1 — Foundations & Deep Core Recon Parity**: Instance capabilities store, authenticated screenshot/file helpers, Scope Bar, full Result Explorer facets/grouping/detail sheets (Web Assets, Endpoints, Services, IPs, Software, Secrets, Vulnerabilities Evidence/Same-Check/Intel), Scan Stage Command logs, Compare Runs, and Exports.
 2. **Phase 2 — Target Intelligence, Exposures & CVEs**: Full 9-tab Target Detail (WHOIS, DNS, BGP, Infostealers, Emails/Breaches, Cloud Storage, Seeds, Lookalikes, Estate), Target bulk ops & CSV/JSON import, CVE Corpus/Detail, Exposures + Custom Rules, and What's New Visual Diffs.

@@ -42,17 +42,18 @@ const pathOf = (url: string | undefined) => (url ?? '').split('?')[0];
 const bearerFrom = (auth: unknown): string | undefined =>
   typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : undefined;
 
-export const api = create({ timeout: REQUEST_TIMEOUT_MS, withCredentials: false });
+// An absolute or protocol-relative path never replaces the base address.
+export const api = create({ timeout: REQUEST_TIMEOUT_MS, withCredentials: false, allowAbsoluteUrls: false });
 
-const isAbsolute = (url: string | undefined) => /^[a-z][a-z0-9+.-]*:\/\//i.test(url ?? '');
+const isAbsolute = (url: string | undefined) => /^\s*([a-z][a-z0-9+.-]*:)?\/\//i.test(url ?? '');
 
 api.interceptors.request.use((config) => {
   const stamped = config as RetryConfig;
   const server = activeServer();
-  if (!config.baseURL && server) {
+  if (!config.baseURL && !isAbsolute(config.url) && server) {
     if (!transportAllowed(server)) {
       throw new ApiError(
-        'This server uses plain http. Allow unencrypted http for it in Servers, or use an https address.',
+        'This server uses plain http. Sign in again and allow unencrypted http for it, or use an https address.',
         0,
       );
     }
@@ -96,16 +97,25 @@ api.interceptors.response.use(
   async (error: AxiosError) => {
     const config = error.config as RetryConfig | undefined;
     const status = error.response?.status ?? 0;
-    if (status === 401 && config && !config._retried && !NO_REFRESH.includes(pathOf(config.url))) {
+    // Only requests this client addressed to the active server may rotate and replay its session:
+    // a caller-chosen base or an absolute URL was sent without it and is never given it.
+    if (
+      status === 401 &&
+      config &&
+      config._serverId &&
+      !isAbsolute(config.url) &&
+      !config._retried &&
+      !NO_REFRESH.includes(pathOf(config.url))
+    ) {
       // The user may have switched servers while this request was in flight: never rotate or
       // retry with another server's session.
-      if (config._serverId && config._serverId !== useSessionStore.getState().serverId) {
+      if (config._serverId !== useSessionStore.getState().serverId) {
         throw new ApiError('The session changed. Try again.', 0);
       }
       const result = await refreshSession(bearerFrom(config.headers?.Authorization));
       if (result === 'ok') {
         const paired = pairedSession();
-        if (!paired || (config._serverId && paired.server.id !== config._serverId)) {
+        if (!paired || paired.server.id !== config._serverId) {
           throw new ApiError('The session changed. Try again.', 0);
         }
         config._retried = true;

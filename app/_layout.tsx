@@ -19,7 +19,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { loadProfile, restoreSession, switchServer } from '@/api/auth';
 import { onFeatureRefused, onProjectLost } from '@/api/client';
 import { queryClient } from '@/api/queryClient';
-import { loadTokens } from '@/auth/tokenStore';
+import { isAuthTransitioning } from '@/auth/sessionFlags';
+import { isSessionEnding, loadTokens } from '@/auth/tokenStore';
 import { wipeSessionCaches } from '@/auth/wipe';
 import { toast, ToastHost } from '@/components/ui';
 import { refusalReload } from '@/config/features';
@@ -29,7 +30,7 @@ import { useLiveEvents } from '@/live/useLiveEvents';
 import { registerNotificationTask, unregisterNotificationTask } from '@/notifications/background';
 import { configureNotifications, ensurePermission } from '@/notifications/local';
 import { useServerStore } from '@/store/useServerStore';
-import { useSessionStore } from '@/store/useSessionStore';
+import { clearMemoryTokens, useSessionStore } from '@/store/useSessionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { fonts } from '@/theme/tokens';
@@ -142,8 +143,14 @@ function Shell() {
 function useAuthRedirect(status: string, group: string | undefined) {
   useEffect(() => {
     const inAuth = group === '(auth)';
-    if (status === 'signedOut' && !inAuth) router.replace('/login');
-    else if (status === 'signedIn' && inAuth) router.replace('/');
+    if (status === 'signedOut' && !inAuth) {
+      // Drop any lingering in-memory tokens immediately on redirect to `/login`, even if an
+      // async teardown has not finished yet.
+      clearMemoryTokens();
+      router.replace('/login');
+    } else if (status === 'signedIn' && inAuth) {
+      router.replace('/');
+    }
   }, [status, group]);
 }
 
@@ -163,8 +170,10 @@ function useGrantEviction() {
   const previous = useRef(grants);
   useEffect(() => {
     if (previous.current !== null && grants !== null && previous.current !== grants) {
-      client.removeQueries({
-        predicate: (q) => /^(detail|finding|results)/.test(String(q.queryKey[0])),
+      // Reset, not remove: a screen that is still open re-reads under the new grants instead of
+      // keeping the rows it already holds.
+      void client.resetQueries({
+        predicate: (q) => /^(detail|finding|results|compare|scan-command)/.test(String(q.queryKey[0])),
       });
     }
     if (grants !== null) previous.current = grants;
@@ -233,6 +242,7 @@ function useNotificationSetup(signedIn: boolean) {
         typeof data?.serverId === 'string' && data.serverId ? data.serverId : null;
       const currentServerId = useSessionStore.getState().serverId;
       if (notifServerId && notifServerId !== currentServerId) {
+        if (isSessionEnding(notifServerId)) return;
         const exists = useServerStore.getState().servers.some((s) => s.id === notifServerId);
         if (!exists || !(await loadTokens(notifServerId))) return;
         if (!(await switchServer(notifServerId))) {
@@ -272,9 +282,16 @@ function useTokenResync() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', async (next) => {
       if (next !== 'active') return;
-      const { serverId, tokens } = useSessionStore.getState();
-      if (!serverId || !tokens) return;
+      if (isAuthTransitioning()) return;
+      const { status, serverId, tokens } = useSessionStore.getState();
+      if (status !== 'signedIn' || !serverId || !tokens || isSessionEnding(serverId)) return;
       const stored = await loadTokens(serverId);
+      // An auth transition, teardown, server switch or refresh may have run while reading the keystore.
+      if (isAuthTransitioning() || isSessionEnding(serverId)) return;
+      const now = useSessionStore.getState();
+      if (now.status !== 'signedIn' || now.serverId !== serverId || now.tokens?.access !== tokens.access) {
+        return;
+      }
       if (stored && stored.access !== tokens.access) useSessionStore.setState({ tokens: stored });
     });
     return () => sub.remove();

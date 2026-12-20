@@ -91,9 +91,5 @@
     "react-test-renderer": "19.1.0",
     "sharp": "^0.34.4",
     "typescript": "~5.9.2"
-  },
-  "overrides": {
-    "tar": "^8.0.2",
-    "image-size": "^2.0.3"
   }
 }

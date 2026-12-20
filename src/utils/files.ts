@@ -13,6 +13,7 @@ export function authedSource(path: string, params: Record<string, unknown> = {})
   if (!paired) return null;
   const { server, tokens } = paired;
   return {
+    serverId: server.id,
     uri: `${apiBase(server.url)}${path}${toQuery(params)}`,
     headers: { Authorization: `Bearer ${tokens.access}` },
   };
@@ -28,10 +29,13 @@ export async function refreshIfUnauthorized(
   path: string,
   params: Record<string, unknown>,
   usedBearer: string,
+  /** The server the failed attempt was addressed to; a different active server means a switch, not a rotation. */
+  serverId?: string,
 ): Promise<boolean> {
   const stale = usedBearer.replace(/^Bearer\s+/i, '');
   const current = useSessionStore.getState().tokens?.access;
   if (!current) return false;
+  if (serverId && pairedSession()?.server.id !== serverId) return false;
   if (current !== stale) return true;
   const source = authedSource(path, params);
   if (!source) return false;
@@ -101,9 +105,14 @@ export function clearStagedFiles(): void {
  * The native downloader reports only that a request failed. Ask the server why, so a refusal such as a
  * missing grant reaches the user (and the access reconciler) instead of a generic error.
  */
-async function explainFailure(path: string, params: Record<string, unknown>, original: unknown): Promise<unknown> {
+async function explainFailure(
+  path: string,
+  params: Record<string, unknown>,
+  original: unknown,
+  serverId: string,
+): Promise<unknown> {
   const source = authedSource(path, params);
-  if (!source) return original;
+  if (!source || source.serverId !== serverId) return original;
   const controller = new AbortController();
   try {
     const response = await fetch(source.uri, { headers: source.headers, signal: controller.signal });
@@ -127,9 +136,13 @@ async function download(
 ): Promise<Staged> {
   const staged = stage(filename);
   let used = '';
+  let serverId = '';
   const attempt = () => {
     const source = authedSource(path, params);
     if (!source) throw new Error('Not signed in.');
+    // A retry after a server switch would carry the new server's token to the old request's path.
+    if (serverId && source.serverId !== serverId) throw new Error('The session changed. Try again.');
+    serverId = source.serverId;
     used = source.headers.Authorization;
     return File.downloadFileAsync(source.uri, staged.file, { headers: source.headers, idempotent: true });
   };
@@ -137,7 +150,9 @@ async function download(
     try {
       await attempt();
     } catch (error) {
-      if (!(await refreshIfUnauthorized(path, params, used))) throw await explainFailure(path, params, error);
+      if (!(await refreshIfUnauthorized(path, params, used, serverId))) {
+        throw await explainFailure(path, params, error, serverId);
+      }
       await attempt();
     }
   } catch (error) {

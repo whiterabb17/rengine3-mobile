@@ -43,5 +43,6 @@ jest.mock('expo-notifications', () => ({
   getPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
   scheduleNotificationAsync: jest.fn(),
+  dismissAllNotificationsAsync: jest.fn(async () => undefined),
   AndroidImportance: { DEFAULT: 3 },
 }));

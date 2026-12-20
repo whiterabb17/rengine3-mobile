@@ -29,7 +29,11 @@ export function isHttps(serverUrl: string): boolean {
 /** The `scheme://host:port` of an address, for comparing where a response really came from. */
 export function originOf(url: string | null | undefined): string {
   const match = /^(https?):\/\/(?:[^@/?#]*@)?([^/?#]+)/i.exec((url ?? '').trim());
-  return match ? `${match[1].toLowerCase()}://${match[2].toLowerCase()}` : '';
+  if (!match) return '';
+  const scheme = match[1].toLowerCase();
+  // The platform reports the final address without a default port, so compare without it too.
+  const host = match[2].toLowerCase().replace(scheme === 'https' ? /:443$/ : /:80$/, '');
+  return `${scheme}://${host}`;
 }
 
 export function toQuery(params: Record<string, unknown>): string {

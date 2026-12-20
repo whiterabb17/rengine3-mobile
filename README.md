@@ -104,4 +104,4 @@ npx expo prebuild -p android         # re-applies the plugin after any native co
 npm run build:prod
 ```
 
-Without these the release build fails. `RENGINE_ALLOW_DEBUG_SIGNING=1` signs with the debug key for a local test; never distribute that APK.
+Without these the release build fails. `build:eas` uses the release key held in your EAS credentials instead. `RENGINE_ALLOW_DEBUG_SIGNING=1` signs with the debug key for a local test; never distribute that APK.

@@ -3,11 +3,24 @@ import * as Clipboard from 'expo-clipboard';
 import * as SecureStore from 'expo-secure-store';
 import { signIn } from '@/api/auth';
 import { api, get } from '@/api/client';
-import { coordinateRefresh, saveTokens, subscribeTokenRefresh } from '@/auth/tokenStore';
+import {
+  beginSessionEnd,
+  clearTokens,
+  coordinateRefresh,
+  isSessionEnding,
+  isSessionEndingStored,
+  loadTokens,
+  saveTokens,
+  settleRefresh,
+  subscribeTokenRefresh,
+} from '@/auth/tokenStore';
+import { usePendingLogin } from '@/auth/pendingLogin';
+import { beginAuthTransition, currentAuthPhase, isAuthTransitioning } from '@/auth/sessionFlags';
+import { useScopeStore } from '@/store/useScopeStore';
 import { pairedSession } from '@/auth/pairing';
 import { isFeatureRefusal, SECRETS_MASKED } from '@/config/features';
 import { useServerStore } from '@/store/useServerStore';
-import { useSessionStore } from '@/store/useSessionStore';
+import { clearMemoryTokens, useSessionStore } from '@/store/useSessionStore';
 import { copySensitiveText } from '@/utils/clipboard';
 import { sanitizeExternalPath } from '@/utils/deeplink';
 import { authedSource } from '@/utils/files';
@@ -75,6 +88,16 @@ describe('token pairing', () => {
     expect(seen).toEqual([undefined, undefined]);
   });
 
+  it('never refreshes or replays the session for a 401 from an explicit base or absolute URL', async () => {
+    const refresh = jest.fn(() => [204, null] as [number, null]);
+    mock.onPost(`${A}/auth/refresh`).reply(refresh);
+    mock.onGet(`${B}/other`).reply(401, { detail: 'nope' });
+    await expect(api.get('/other', { baseURL: B })).rejects.toMatchObject({ status: 401, message: 'nope' });
+    await expect(api.get(`${B}/other`)).rejects.toBeDefined();
+    await expect(api.get(`//b.example/api/v1/other`)).rejects.toBeDefined();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it('abandons a 401 retry when the session moved to another server mid-flight', async () => {
     const refresh = jest.fn(() => [204, null] as [number, null]);
     mock.onPost(`${A}/auth/refresh`).reply(refresh);
@@ -101,6 +124,17 @@ describe('secret display', () => {
     expect(maskSecret('AKIAABCDEFGHIJKLMNOP')).toBe(`AKIA${BULLETS}`);
     expect(maskSecret('hunter2')).toBe(BULLETS);
     expect(maskSecret('')).toBe('');
+  });
+
+  it('leaves a value the server already masked as it is', () => {
+    expect(maskSecret(`AKIA${BULLETS}`)).toBe(`AKIA${BULLETS}`);
+  });
+
+  it('forgets only the removed server\'s remembered scope', () => {
+    const scope = { targets: [{ id: '1', name: 'secret.example' }], organization: null, tag: null };
+    useScopeStore.setState({ scopes: { 'a:p1': scope, 'b:p2': scope } });
+    useScopeStore.getState().forgetServer('a');
+    expect(Object.keys(useScopeStore.getState().scopes)).toEqual(['b:p2']);
   });
 
   it('scrubs every occurrence of the value from context', () => {
@@ -203,6 +237,10 @@ describe('external deep links', () => {
     ['rengine3://finding/f1?scanId=s#x', '/finding/f1'],
     ['rengine3://', '/'],
     ['/', '/'],
+    ['rengine3://login', '/'],
+    ['rengine3://scan/%2e%2e/login', '/'],
+    ['rengine3://scan/.%2e/login', '/'],
+    ['/scan/%E0%A4%A', '/'],
     ['rengine3://admin/delete', '/'],
     ['/scan/../settings', '/'],
     ['/scan/a%2Fb', '/'],
@@ -214,6 +252,13 @@ describe('external deep links', () => {
   it('leaves the dev client launcher alone', () => {
     const url = 'exp+rengine3-mobile://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081';
     expect(sanitizeExternalPath(url)).toBe(url);
+  });
+
+  it('does not let a crafted link borrow the launcher exemption', () => {
+    expect(sanitizeExternalPath('rengine3://surface/secrets?projectId=p#expo-development-client')).toBe(
+      '/surface/secrets',
+    );
+    expect(sanitizeExternalPath('rengine3://scan/a?_=expo-development-client')).toBe('/scan/a');
   });
 });
 
@@ -234,6 +279,225 @@ describe('android network security config', () => {
     expect(xml).not.toContain('@raw');
   });
 });
+describe('sign-in superseded while the server answers', () => {
+  it('neither saves nor activates the late pair, and revokes it', async () => {
+    const C = 'https://c.example/api/v1';
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const logouts: unknown[] = [];
+    mock.onPost(`${C}/auth/login`).reply(async () => {
+      await answered;
+      const headers = { 'set-cookie': ['access_token=c-access; Path=/', 'refresh_token=c-refresh; Path=/'] };
+      return [200, {}, headers as never];
+    });
+    mock.onPost(`${C}/auth/logout`).reply((config) => {
+      logouts.push(config.headers?.Authorization);
+      return [200, {}];
+    });
+    const pending = signIn({ serverUrl: 'https://c.example', username: 'u', password: 'p' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(currentAuthPhase()).toBe('signingIn');
+    const tx = beginAuthTransition('switching', 'b');
+    try {
+      answer();
+      await expect(pending).rejects.toThrow(/interrupted/);
+    } finally {
+      tx.done();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(useServerStore.getState().servers.map((s) => s.id)).toEqual(['a', 'b']);
+    expect(useServerStore.getState().activeId).toBe('a');
+    expect(useSessionStore.getState().serverId).toBe('a');
+    expect(logouts).toEqual(['Bearer c-access']);
+  });
+});
+
+describe('sign-out during a refresh', () => {
+  it('does not write back a pair minted after the session ended, and hands it over for revoking', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const heard: unknown[] = [];
+    const off = subscribeTokenRefresh((id, tokens) => heard.push([id, tokens]));
+    try {
+      const run = coordinateRefresh('a', 'a-access', async () => {
+        await gate;
+        return { status: 'ok', tokens: { access: 'late-access', refresh: 'late-refresh' } };
+      });
+      // Let the refresh take its lease and reach the network call.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await clearTokens('a');
+      release();
+      expect((await run).status).toBe('expired');
+      expect(await loadTokens('a')).toBeNull();
+      expect(heard).toEqual([]);
+      expect(await settleRefresh('a')).toEqual([{ access: 'late-access', refresh: 'late-refresh' }]);
+      expect(await settleRefresh('a')).toEqual([]);
+    } finally {
+      off();
+    }
+  });
+});
+
+describe('session teardown gate', () => {
+  it('turns away tokens from a refresh and holds a sign-in until the teardown is released', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const run = coordinateRefresh('a', 'a-access', async () => {
+      await gate;
+      return { status: 'ok', tokens: { access: 'late-access', refresh: 'late-refresh' } };
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    const open = beginSessionEnd('a');
+    let signedIn = false;
+    const signIn = saveTokens('a', { access: 'new-access', refresh: 'new-refresh' }).then(() => (signedIn = true));
+    release();
+    expect((await run).status).toBe('expired');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(signedIn).toBe(false);
+    expect(await loadTokens('a')).toEqual({ access: 'a-access', refresh: 'a-refresh' });
+
+    open();
+    await signIn;
+    expect(await loadTokens('a')).toEqual({ access: 'new-access', refresh: 'new-refresh' });
+    expect(await settleRefresh('a')).toEqual([{ access: 'late-access', refresh: 'late-refresh' }]);
+  });
+
+  it('exposes teardown and transition flags so concurrent callers withhold credentials and refreshes', async () => {
+    expect(pairedSession()?.server.id).toBe('a');
+
+    // Switching flag blocks outgoing pairing without touching SecureStore.
+    const sw = beginAuthTransition('switching', 'b');
+    expect(isAuthTransitioning()).toBe(true);
+    expect(currentAuthPhase()).toBe('switching');
+    expect(pairedSession()).toBeNull();
+    sw.done();
+    expect(isAuthTransitioning()).toBe(false);
+    expect(pairedSession()?.server.id).toBe('a');
+
+    // Overlapping teardowns refcount the gate and mark SecureStore for the background isolate.
+    const open1 = beginSessionEnd('a');
+    const open2 = beginSessionEnd('a');
+    expect(isSessionEnding('a')).toBe(true);
+    expect(await isSessionEndingStored('a')).toBe(true);
+    expect(pairedSession()).toBeNull();
+    expect((await coordinateRefresh('a', 'a-access', async () => ({ status: 'ok', tokens: { access: 'x', refresh: 'y' } }))).status).toBe('expired');
+
+    open1();
+    expect(isSessionEnding('a')).toBe(true);
+    open2();
+    expect(isSessionEnding('a')).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await isSessionEndingStored('a')).toBe(false);
+  });
+
+  it('discards a background-isolate refresh when another isolate cleared SecureStore mid-flight', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const run = coordinateRefresh('a', 'a-access', async () => {
+      await gate;
+      return { status: 'ok', tokens: { access: 'bg-access', refresh: 'bg-refresh' } };
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // Simulate another isolate deleting the stored tokens directly without bumping this runtime's generation.
+    await SecureStore.deleteItemAsync('rengine3_tokens_a');
+    release();
+    expect((await run).status).toBe('expired');
+    expect(await loadTokens('a')).toBeNull();
+  });
+
+  it('wipes all in-memory tokens on login redirect while keeping other servers in SecureStore', async () => {
+    usePendingLogin.getState().set({
+      serverUrl: 'https://a.example',
+      username: 'u',
+      mfaToken: 'mfa-secret',
+      startedAt: Date.now(),
+    });
+    expect(useSessionStore.getState().tokens).not.toBeNull();
+    clearMemoryTokens();
+    expect(useSessionStore.getState().tokens).toBeNull();
+    expect(usePendingLogin.getState().pending).toBeNull();
+    expect(pairedSession()).toBeNull();
+    // Saved sessions in SecureStore remain intact for server switching.
+    expect(await loadTokens('b')).toEqual({ access: 'b-access', refresh: 'b-refresh' });
+  });
+
+  it('does not let forgetting an inactive server or a superseded sign-in corrupt the active phase', () => {
+    const restore = beginAuthTransition('restoring', 'a');
+    const bgForget = beginAuthTransition('forgetting', 'b', false);
+    expect(restore.isCurrent()).toBe(true);
+    expect(currentAuthPhase()).toBe('restoring');
+    bgForget.done();
+    restore.done();
+
+    const slowSignIn = beginAuthTransition('signingIn', 'a');
+    const signOutTx = beginAuthTransition('signingOut', 'a');
+    signOutTx.done();
+    // Even before slowSignIn.done() runs, the newer sign-out superseded it.
+    expect(slowSignIn.isCurrent()).toBe(false);
+    expect(currentAuthPhase()).toBe('idle');
+    slowSignIn.done();
+  });
+
+  it('undoes a token write if session teardown lands while SecureStore.setItemAsync is in flight', async () => {
+    const set = SecureStore.setItemAsync as jest.Mock;
+    const real = set.getMockImplementation();
+    let releaseWrite: () => void = () => undefined;
+    const writeGate = new Promise<void>((resolve) => (releaseWrite = resolve));
+    let blockedOnce = false;
+    set.mockImplementation(async (k: string, v: string) => {
+      if (k === 'rengine3_tokens_a' && !blockedOnce) {
+        blockedOnce = true;
+        await writeGate;
+      }
+      return real?.(k, v);
+    });
+    let open: () => void = () => undefined;
+    try {
+      const run = coordinateRefresh('a', 'a-access', async () => ({
+        status: 'ok',
+        tokens: { access: 'race-access', refresh: 'race-refresh' },
+      }));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      open = beginSessionEnd('a');
+      const clearing = clearTokens('a');
+      releaseWrite();
+      await clearing;
+      expect((await run).status).toBe('expired');
+      open();
+      expect(await loadTokens('a')).toBeNull();
+      expect(await settleRefresh('a')).toEqual([{ access: 'race-access', refresh: 'race-refresh' }]);
+    } finally {
+      open();
+      releaseWrite();
+      set.mockImplementation(real);
+    }
+  });
+});
+
+describe('sign-in during an old refresh', () => {
+  it('keeps the new session: the old refresh is discarded and a new session never joins it', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const old = coordinateRefresh('a', 'a-access', async () => {
+      await gate;
+      return { status: 'ok', tokens: { access: 'old-access', refresh: 'old-refresh' } };
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // The user signs in again as the same server while the old refresh is on the wire.
+    await saveTokens('a', { access: 'new-access', refresh: 'new-refresh' });
+    const fresh = coordinateRefresh('a', 'new-access', async () => ({
+      status: 'ok',
+      tokens: { access: 'new2-access', refresh: 'new2-refresh' },
+    }));
+    release();
+    expect((await old).status).toBe('expired');
+    await fresh;
+    expect(await loadTokens('a')).toEqual({ access: 'new2-access', refresh: 'new2-refresh' });
+    await settleRefresh('a');
+  });
+});
+
 describe('token storage', () => {
   it('writes tokens readable after first unlock and never to another device', async () => {
     const set = SecureStore.setItemAsync as jest.Mock;
@@ -261,6 +525,8 @@ describe('token storage', () => {
       }));
       expect(outcome.status).toBe('ok');
       expect(heard).toEqual([['a', { access: 'n-access', refresh: 'n-refresh' }]]);
+      // The stored pair is revoked; every reader must see the rotated one until it can be written.
+      expect(await loadTokens('a')).toEqual({ access: 'n-access', refresh: 'n-refresh' });
     } finally {
       off();
       set.mockImplementation(real);

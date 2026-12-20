@@ -19,17 +19,21 @@ export async function wipeSessionCaches(): Promise<void> {
   useLiveStore.getState().reset();
   useInstanceStore.getState().clear();
   await Promise.allSettled([
-    Image.clearMemoryCache(),
-    Image.clearDiskCache(),
-    Notifications.dismissAllNotificationsAsync(),
+    Promise.resolve().then(() => Image.clearMemoryCache()),
+    Promise.resolve().then(() => Image.clearDiskCache()),
+    Promise.resolve().then(() => Notifications.dismissAllNotificationsAsync()),
   ]);
 }
 
 /** The caches plus what is kept per server: remembered scope and the notification baseline. */
-export async function wipeServerData(serverId: string | null): Promise<void> {
+export async function wipeServerData(
+  serverId: string | null,
+  /** False when the server is not the one in use, so the active session's caches stay. */
+  caches = true,
+): Promise<void> {
   if (serverId) {
     useScopeStore.getState().forgetServer(serverId);
     await AsyncStorage.removeItem(lastNotifiedKey(serverId)).catch(() => undefined);
   }
-  await wipeSessionCaches();
+  if (caches) await wipeSessionCaches();
 }

@@ -45,6 +45,9 @@ export function backoffDelay(attempt: number, random = Math.random): number {
 class LiveClient {
   private source: EventSource<CustomEvents> | null = null;
   private activeToken: string | null = null;
+  private activeServerId: string | null = null;
+  /** Bumps whenever the stream is opened or dropped, so a slow refresh cannot act on a newer one. */
+  private epoch = 0;
   private channels: string[] = [];
   private listeners = new Set<Listener>();
   private attempts = 0;
@@ -59,13 +62,14 @@ class LiveClient {
   connect(channels: string[]): void {
     const same =
       channels.length === this.channels.length && channels.every((c) => this.channels.includes(c));
-    if (same && this.source) return;
+    if (same && this.source && this.activeServerId === pairedSession()?.server.id) return;
     this.channels = channels;
     this.attempts = 0;
     this.open();
   }
 
   disconnect(): void {
+    this.epoch++;
     this.clearTimers();
     this.close();
     this.channels = [];
@@ -75,6 +79,7 @@ class LiveClient {
   private open(): void {
     this.close();
     this.clearTimers();
+    this.epoch++;
     const paired = pairedSession();
     if (!paired || !this.channels.length) {
       this.setState('disconnected');
@@ -83,6 +88,7 @@ class LiveClient {
     const { server, tokens } = paired;
     this.setState(this.attempts ? 'reconnecting' : 'connecting');
     this.activeToken = tokens.access;
+    this.activeServerId = server.id;
     const url = `${apiBase(server.url)}/events/stream?channels=${encodeURIComponent(this.channels.join(','))}`;
     const es = new EventSource<CustomEvents>(url, {
       headers: { Authorization: `Bearer ${tokens.access}` },
@@ -117,8 +123,11 @@ class LiveClient {
 
   private async reauthenticate(): Promise<void> {
     const stale = this.activeToken ?? undefined;
+    const epoch = this.epoch;
     this.close();
     const result = await refreshSession(stale);
+    // The user switched server, project or account while this was refreshing.
+    if (epoch !== this.epoch) return;
     if (result === 'expired') {
       this.disconnect();
       return;
@@ -151,6 +160,7 @@ class LiveClient {
       this.source = null;
     }
     this.activeToken = null;
+    this.activeServerId = null;
   }
 
   private clearTimers(): void {

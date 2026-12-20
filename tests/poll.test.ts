@@ -130,8 +130,9 @@ describe('pollNewNotifications', () => {
       JSON.stringify({ owner: 'other-isolate', expiresAt: Date.now() + 5_000 }),
     );
     setTimeout(() => {
-      void saveTokens('s1', { access: 'a2', refresh: 'r2' }).then(() =>
-        SecureStore.deleteItemAsync('rengine3_refresh_lock_s1'),
+      // Another isolate writes straight to the keystore; this runtime's bookkeeping never sees it.
+      void SecureStore.setItemAsync('rengine3_tokens_s1', JSON.stringify({ access: 'a2', refresh: 'r2' })).then(
+        () => SecureStore.deleteItemAsync('rengine3_refresh_lock_s1'),
       );
     }, 50);
 

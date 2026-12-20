@@ -67,6 +67,7 @@ export default function TwoFactorScreen() {
           <Button
             title="Back"
             variant="ghost"
+            disabled={busy}
             onPress={() => {
               usePendingLogin.getState().set(null);
               router.back();

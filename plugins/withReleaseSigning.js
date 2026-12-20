@@ -6,7 +6,8 @@
 //   RENGINE_KEY_ALIAS          key alias
 //   RENGINE_KEY_PASSWORD       key password (defaults to the store password)
 //
-// A release build without them fails, unless RENGINE_ALLOW_DEBUG_SIGNING=1 is set for a local test.
+// EAS Build injects its own release key, which is accepted as well. A release build still signed
+// with the debug key fails, unless RENGINE_ALLOW_DEBUG_SIGNING=1 is set for a local test.
 const { withAppBuildGradle } = require('expo/config-plugins');
 
 const MARK = '// rengine-release-signing';
@@ -27,8 +28,12 @@ const GUARD = `
 ${MARK}-guard
 gradle.taskGraph.whenReady { graph ->
     def releaseBuild = graph.allTasks.any { it.project.path == ':app' && it.name in ['assembleRelease', 'bundleRelease', 'packageRelease'] }
-    if (releaseBuild && !System.getenv('RENGINE_KEYSTORE_PATH') && System.getenv('RENGINE_ALLOW_DEBUG_SIGNING') != '1') {
-        throw new GradleException('Release builds must be signed. Set RENGINE_KEYSTORE_PATH, RENGINE_KEYSTORE_PASSWORD and RENGINE_KEY_ALIAS (or RENGINE_ALLOW_DEBUG_SIGNING=1 for a local test).')
+    if (!releaseBuild || System.getenv('RENGINE_ALLOW_DEBUG_SIGNING') == '1') return
+    // Judge the config actually in effect, so keys injected by EAS Build (eas-build.gradle) pass too.
+    def cfg = android.buildTypes.release.signingConfig
+    def store = cfg?.storeFile
+    if (cfg == null || cfg.name == 'debug' || store == null || store.name == 'debug.keystore') {
+        throw new GradleException('Release builds must be signed. Set RENGINE_KEYSTORE_PATH, RENGINE_KEYSTORE_PASSWORD and RENGINE_KEY_ALIAS, build with EAS credentials, or set RENGINE_ALLOW_DEBUG_SIGNING=1 for a local test.')
     }
 }
 `;

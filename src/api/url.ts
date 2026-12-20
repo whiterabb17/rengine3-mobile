@@ -1,14 +1,21 @@
 export const API_PREFIX = '/api/v1';
 
-/** A server address as typed by the user, made into a base URL without a trailing slash. */
+/**
+ * A server address as typed by the user, made into a base URL without a trailing slash. Only http
+ * and https survive: credentials, query and fragment are dropped, and anything else (another
+ * scheme, an empty host) yields ''.
+ */
 export function normalizeServerUrl(input: string): string {
-  let url = input.trim();
-  if (!url) return '';
-  if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-  url = url.replace(/\/+$/, '');
+  const raw = input.trim();
+  if (!raw) return '';
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw);
+  const withScheme = hasScheme ? raw : `https://${raw}`;
+  const match = /^(https?):\/\/(?:[^@/?#]*@)?([^/?#]+)([^?#]*)/i.exec(withScheme);
+  if (!match) return '';
+  const host = match[2].toLowerCase();
   // Users often paste the web app or API address; keep only the origin and any sub-path.
-  url = url.replace(/\/api\/v1$/i, '');
-  return url;
+  const path = match[3].replace(/\/+$/, '').replace(/\/api\/v1$/i, '');
+  return `${match[1].toLowerCase()}://${host}${path}`;
 }
 
 export function apiBase(serverUrl: string): string {
@@ -17,6 +24,12 @@ export function apiBase(serverUrl: string): string {
 
 export function isHttps(serverUrl: string): boolean {
   return /^https:\/\//i.test(normalizeServerUrl(serverUrl));
+}
+
+/** The `scheme://host:port` of an address, for comparing where a response really came from. */
+export function originOf(url: string | null | undefined): string {
+  const match = /^(https?):\/\/(?:[^@/?#]*@)?([^/?#]+)/i.exec((url ?? '').trim());
+  return match ? `${match[1].toLowerCase()}://${match[2].toLowerCase()}` : '';
 }
 
 export function toQuery(params: Record<string, unknown>): string {

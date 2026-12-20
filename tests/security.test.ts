@@ -1,5 +1,6 @@
 import MockAdapter from 'axios-mock-adapter';
 import * as Clipboard from 'expo-clipboard';
+import { signIn } from '@/api/auth';
 import { api, get } from '@/api/client';
 import { saveTokens } from '@/auth/tokenStore';
 import { pairedSession } from '@/auth/pairing';
@@ -7,6 +8,7 @@ import { isFeatureRefusal, SECRETS_MASKED } from '@/config/features';
 import { useServerStore } from '@/store/useServerStore';
 import { useSessionStore } from '@/store/useSessionStore';
 import { copySensitiveText } from '@/utils/clipboard';
+import { sanitizeExternalPath } from '@/utils/deeplink';
 import { authedSource } from '@/utils/files';
 import { safeExternalUrl } from '@/utils/links';
 import { maskSecret, scrubSecret } from '@/utils/secrets';
@@ -149,5 +151,85 @@ describe('sensitive clipboard', () => {
     held = 'something else the user copied';
     await jest.advanceTimersByTimeAsync(1000);
     expect(held).toBe('something else the user copied');
+  });
+});
+
+describe('plain http opt-in', () => {
+  const http = { id: 'h', label: 'h', url: 'http://10.0.0.5:8000', username: 'u' };
+
+  beforeEach(async () => {
+    await saveTokens('h', { access: 'h-access', refresh: 'h-refresh' });
+    useSessionStore.setState({
+      status: 'signedIn',
+      serverId: 'h',
+      tokens: { access: 'h-access', refresh: 'h-refresh' },
+      user: null,
+    });
+  });
+
+  it('does not send a session to an http server the user has not allowed', async () => {
+    useServerStore.setState({ servers: [http], activeId: 'h' });
+    expect(pairedSession()).toBeNull();
+    await expect(get('/projects')).rejects.toMatchObject({ status: 0 });
+  });
+
+  it('sends it once the user has allowed that server', async () => {
+    useServerStore.setState({ servers: [{ ...http, allowHttp: true }], activeId: 'h' });
+    mock.onGet('http://10.0.0.5:8000/api/v1/projects').reply(200, { ok: true });
+    await expect(get('/projects')).resolves.toEqual({ ok: true });
+  });
+
+  it('refuses to sign in over http without confirmation', async () => {
+    await expect(
+      signIn({ serverUrl: 'http://10.0.0.5:8000', username: 'u', password: 'p' }),
+    ).rejects.toThrow('Plain http needs your confirmation');
+    await expect(signIn({ serverUrl: 'ftp://x', username: 'u', password: 'p' })).rejects.toThrow(
+      'valid server address',
+    );
+  });
+
+  it('records the opt-in only for http servers', () => {
+    const saved = useServerStore.getState().upsert({ url: 'https://s.example', label: '', username: 'u', allowHttp: true });
+    expect(saved.allowHttp).toBeUndefined();
+    const plain = useServerStore.getState().upsert({ url: 'http://t.example', label: '', username: 'u', allowHttp: true });
+    expect(plain.allowHttp).toBe(true);
+  });
+});
+describe('external deep links', () => {
+  it.each([
+    ['rengine3://scan/abc?projectId=evil', '/scan/abc'],
+    ['/surface/secrets?q=vendor:aws&projectId=p', '/surface/secrets'],
+    ['rengine3://finding/f1?scanId=s#x', '/finding/f1'],
+    ['rengine3://', '/'],
+    ['/', '/'],
+    ['rengine3://admin/delete', '/'],
+    ['/scan/../settings', '/'],
+    ['/scan/a%2Fb', '/'],
+    ['/notifications?projectId=p', '/notifications'],
+  ])('%s opens %s', (input, expected) => {
+    expect(sanitizeExternalPath(input)).toBe(expected);
+  });
+
+  it('leaves the dev client launcher alone', () => {
+    const url = 'exp+rengine3-mobile://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081';
+    expect(sanitizeExternalPath(url)).toBe(url);
+  });
+});
+
+describe('android network security config', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { buildXml } = require('../plugins/withNetworkSecurity.js');
+
+  it('trusts system and user CAs and any bundled one', () => {
+    const xml = buildXml({ trustUser: true, bundledCa: '/ca.pem' });
+    expect(xml).toContain('src="system"');
+    expect(xml).toContain('src="user"');
+    expect(xml).toContain('src="@raw/rengine_ca"');
+  });
+
+  it('can drop user CAs', () => {
+    const xml = buildXml({ trustUser: false, bundledCa: null });
+    expect(xml).not.toContain('src="user"');
+    expect(xml).not.toContain('@raw');
   });
 });

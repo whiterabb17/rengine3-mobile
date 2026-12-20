@@ -5,6 +5,7 @@ interface PendingLogin {
   serverUrl: string;
   username: string;
   label?: string;
+  allowHttp?: boolean;
   mfaToken: string;
   startedAt: number;
 }

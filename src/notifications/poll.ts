@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearNativeCookies, extractTokens, REFRESH_COOKIE } from '@/api/cookies';
 import { apiBase } from '@/api/url';
+import { transportAllowed } from '@/auth/pairing';
 import { coordinateRefresh, loadTokens, REFRESH_TIMEOUT_MS } from '@/auth/tokenStore';
 import type { AppNotification, Page } from '@/types/api';
 
 interface StoredServers {
-  state?: { servers?: { id: string; url: string }[]; activeId?: string | null };
+  state?: { servers?: { id: string; url: string; allowHttp?: boolean }[]; activeId?: string | null };
 }
 
 const EMPTY_BASELINE = '1970-01-01T00:00:00Z';
@@ -32,7 +33,7 @@ async function fetchWithTimeout(
   }
 }
 
-export async function readStoredActiveServer(): Promise<{ id: string; url: string } | null> {
+export async function readStoredActiveServer(): Promise<{ id: string; url: string; allowHttp?: boolean } | null> {
   const raw = await AsyncStorage.getItem('rengine3.servers');
   const stored = raw ? (JSON.parse(raw) as StoredServers) : null;
   return stored?.state?.servers?.find((s) => s.id === stored.state?.activeId) ?? null;
@@ -47,6 +48,8 @@ export async function pollServerNotifications(
 ): Promise<{ serverId: string | null; items: AppNotification[] }> {
   const server = await readStoredActiveServer();
   if (!server) return { serverId: null, items: [] };
+  // Never send a session over plain http to a server the user did not allow it for.
+  if (!transportAllowed(server)) return { serverId: server.id, items: [] };
   let tokens = await loadTokens(server.id);
   if (!tokens) return { serverId: server.id, items: [] };
   const base = apiBase(server.url);

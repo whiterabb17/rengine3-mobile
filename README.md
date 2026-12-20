@@ -29,7 +29,8 @@ Works with reNgine **3.0.x** and needs no server changes. The app signs in throu
 
 ### Server setup
 
-- **Use https.** Outside debug mode reNgine marks its session cookies `Secure`. Over plain http your password travels unencrypted, and the app warns you before you sign in.
+- **Use https.** Outside debug mode reNgine marks its session cookies `Secure`. Point the app at the https address your Caddy proxy serves rather than the bare API port. Plain http works only after you turn on "Allow unencrypted http" for that server, and the app never sends a session to an http server without it.
+- **Private CA or own certificate.** If Caddy issues certificates from its own CA, install that CA on the device (Android: Settings, Security, Install a certificate, CA certificate; iOS: install the profile and enable full trust). Android builds trust user-installed CAs by default, and you can bundle a CA into a build with `RENGINE_CA_CERT=/path/to/ca.pem` before `npx expo prebuild -p android`; set `RENGINE_TRUST_USER_CAS=0` to trust only the system and bundled CAs.
 - Put the server's address in the app the way you open the web app, for example `rengine.example.com` or `https://10.0.0.5:8443`. A pasted `/api/v1` suffix is ignored.
 - A reverse proxy in front of reNgine must pass `Set-Cookie` through on `/api/v1/auth/*`, and must not buffer `/api/v1/events/stream` (server-sent events). For nginx: `proxy_buffering off;` on that location.
 - The account needs the features for what it should do in the app (`scans`, `targets`, `triage`, `secrets`). Administrators have them all.
@@ -38,7 +39,10 @@ Works with reNgine **3.0.x** and needs no server changes. The app signs in throu
 
 - Tokens are stored per server in the Keychain or Android Keystore (`expo-secure-store`), never in plain storage.
 - Only one refresh runs at a time, and the app adopts tokens the background task already rotated instead of replaying an old refresh token. reNgine treats a replayed refresh token as theft and revokes all of the user's sessions.
-- Signing out or removing a server revokes its tokens on the server.
+- Signing out or removing a server revokes its tokens on the server and deletes cached rows, screenshots and staged export files.
+- A token is only ever sent to the server it was issued by, even while you switch servers.
+- Secret values stay masked until you tap Reveal and re-mask when the app backgrounds. Secret, finding and sign-in screens block screenshots, and anything copied from them leaves the clipboard after a minute.
+- Links that open the app from outside (`rengine3://...`) can open a screen but cannot carry a project, scope or query.
 
 ## Development
 

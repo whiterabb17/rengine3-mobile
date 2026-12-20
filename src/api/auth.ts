@@ -1,3 +1,4 @@
+import { transportAllowed } from '@/auth/pairing';
 import { clearTokens, loadTokens } from '@/auth/tokenStore';
 import { wipeServerData, wipeSessionCaches } from '@/auth/wipe';
 import { useInstanceStore } from '@/store/useInstanceStore';
@@ -7,7 +8,7 @@ import { useSessionStore } from '@/store/useSessionStore';
 import type { About, InstanceSettings, LoginResponse, User } from '@/types/api';
 import { ApiError, api, get, sessionCookieHeader } from './client';
 import { clearNativeCookies, extractTokens, type SessionTokens } from './cookies';
-import { apiBase, normalizeServerUrl } from './url';
+import { apiBase, isHttps, normalizeServerUrl } from './url';
 
 export type SignInResult =
   | { kind: 'signedIn'; server: Server }
@@ -18,12 +19,26 @@ export interface Credentials {
   username: string;
   password: string;
   label?: string;
+  /** The user confirmed plain http for this server. Ignored for https. */
+  allowHttp?: boolean;
+}
+
+type SavedCreds = Pick<Credentials, 'serverUrl' | 'username' | 'label' | 'allowHttp'>;
+
+/** The API base for a sign-in, refusing a malformed address or an unconfirmed plain-http one. */
+function signInBase(creds: Pick<Credentials, 'serverUrl' | 'allowHttp'>): string {
+  const url = normalizeServerUrl(creds.serverUrl);
+  if (!url) throw new ApiError('Enter a valid server address.', 0);
+  if (!isHttps(url) && !creds.allowHttp) {
+    throw new ApiError('Plain http needs your confirmation. Turn on "Allow unencrypted http" or use https.', 0);
+  }
+  return apiBase(url);
 }
 
 async function finish(
   base: string,
   headers: Record<string, unknown>,
-  creds: Pick<Credentials, 'serverUrl' | 'username' | 'label'>,
+  creds: SavedCreds,
 ): Promise<SignInResult> {
   const found = await extractTokens(headers, base);
   await clearNativeCookies();
@@ -38,6 +53,7 @@ async function finish(
     url: creds.serverUrl,
     username: creds.username,
     label: creds.label ?? '',
+    allowHttp: creds.allowHttp,
   });
   useServerStore.getState().setActive(server.id);
   await useSessionStore.getState().start(server.id, found as SessionTokens);
@@ -46,7 +62,7 @@ async function finish(
 }
 
 export async function signIn(creds: Credentials): Promise<SignInResult> {
-  const base = apiBase(creds.serverUrl);
+  const base = signInBase(creds);
   await clearNativeCookies();
   const response = await api.post<LoginResponse>(
     '/auth/login',
@@ -60,11 +76,12 @@ export async function signIn(creds: Credentials): Promise<SignInResult> {
 }
 
 export async function verifyTwoFactor(
-  creds: Pick<Credentials, 'serverUrl' | 'username' | 'label'>,
+  creds: SavedCreds,
   mfaToken: string,
   code: string,
 ): Promise<SignInResult> {
-  const base = apiBase(creds.serverUrl);
+  const base = signInBase(creds);
+  await clearNativeCookies();
   const response = await api.post<LoginResponse>(
     '/auth/2fa/login',
     { mfa_token: mfaToken, code: code.replace(/\s+/g, '') },
@@ -139,7 +156,7 @@ export async function switchServer(serverId: string): Promise<boolean> {
 export async function signOut(): Promise<void> {
   const cookie = sessionCookieHeader();
   const server = activeServer();
-  if (cookie && server) {
+  if (cookie && server && transportAllowed(server)) {
     // Revoke both tokens server-side; a failure here must not keep the user signed in.
     await api
       .post('/auth/logout', null, { baseURL: apiBase(server.url), headers: { Cookie: cookie } })
@@ -163,7 +180,7 @@ export async function forgetServer(serverId: string): Promise<void> {
   const server = useServerStore.getState().servers.find((s) => s.id === serverId);
   if (serverId === useServerStore.getState().activeId) {
     await signOut();
-  } else if (server) {
+  } else if (server && transportAllowed(server)) {
     const tokens = await loadTokens(serverId);
     if (tokens) {
       await api

@@ -1,6 +1,12 @@
+import { isHttps } from '@/api/url';
 import { activeServer, type Server } from '@/store/useServerStore';
 import { useSessionStore } from '@/store/useSessionStore';
 import type { SessionTokens } from '@/api/cookies';
+
+/** Plain http is reachable only for servers the user explicitly allowed it for. */
+export function transportAllowed(server: Pick<Server, 'url' | 'allowHttp'>): boolean {
+  return isHttps(server.url) || !!server.allowHttp;
+}
 
 /**
  * The active server together with the tokens that belong to it. While servers are being switched
@@ -10,6 +16,6 @@ import type { SessionTokens } from '@/api/cookies';
 export function pairedSession(): { server: Server; tokens: SessionTokens } | null {
   const server = activeServer();
   const { serverId, tokens } = useSessionStore.getState();
-  if (!server || !tokens || serverId !== server.id) return null;
+  if (!server || !tokens || serverId !== server.id || !transportAllowed(server)) return null;
   return { server, tokens };
 }

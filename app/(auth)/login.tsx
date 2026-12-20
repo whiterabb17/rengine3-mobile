@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ShieldAlert } from 'lucide-react-native';
 import { signIn, switchServer } from '@/api/auth';
@@ -20,11 +20,12 @@ export default function LoginScreen() {
   const [serverUrl, setServerUrl] = useState(remembered?.url ?? '');
   const [username, setUsername] = useState(remembered?.username ?? '');
   const [password, setPassword] = useState('');
+  const [allowHttp, setAllowHttp] = useState(remembered?.allowHttp ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const insecure = serverUrl.trim() !== '' && !isHttps(serverUrl);
-  const ready = serverUrl.trim() && username.trim() && password;
+  const ready = serverUrl.trim() && username.trim() && password && (!insecure || allowHttp);
 
   const submit = async () => {
     if (!ready) return;
@@ -32,10 +33,11 @@ export default function LoginScreen() {
     setError(null);
     const url = normalizeServerUrl(serverUrl);
     try {
-      const result = await signIn({ serverUrl: url, username: username.trim(), password });
+      const result = await signIn({ serverUrl: url, username: username.trim(), password, allowHttp });
       if (result.kind === 'mfa') {
         usePendingLogin.getState().set({
           serverUrl: url,
+          allowHttp,
           username: username.trim(),
           mfaToken: result.mfaToken,
           startedAt: Date.now(),
@@ -69,18 +71,36 @@ export default function LoginScreen() {
               label="Server"
               placeholder="rengine.example.com"
               value={serverUrl}
-              onChangeText={setServerUrl}
+              onChangeText={(v) => {
+                setServerUrl(v);
+                setAllowHttp(false);
+              }}
               keyboardType="url"
               textContentType="URL"
+              autoCapitalize="none"
+              autoCorrect={false}
               mono
             />
             {insecure ? (
               <View style={[styles.warn, { backgroundColor: c.warning + '1a', borderColor: c.warning + '55' }]}>
                 <ShieldAlert size={16} color={c.warning} />
-                <Text variant="caption" style={[styles.flex, { color: c.warning }]}>
-                  This address is not https. Your password and session travel unencrypted, and a
-                  server outside debug mode marks its cookies Secure.
-                </Text>
+                <View style={[styles.flex, styles.warnBody]}>
+                  <Text variant="caption" style={{ color: c.warning }}>
+                    This address is not https. Your password and session travel unencrypted, and a
+                    server outside debug mode marks its cookies Secure. Prefer the https address your
+                    reverse proxy serves.
+                  </Text>
+                  <View style={styles.allow}>
+                    <Text variant="caption" style={[styles.flex, { color: c.warning }]}>
+                      Allow unencrypted http for this server
+                    </Text>
+                    <Switch
+                      value={allowHttp}
+                      onValueChange={setAllowHttp}
+                      accessibilityLabel="Allow unencrypted http for this server"
+                    />
+                  </View>
+                </View>
               </View>
             ) : null}
             <Input
@@ -117,6 +137,7 @@ export default function LoginScreen() {
                   onPress={() => {
                     // A server with a live session opens straight away; otherwise fill the form.
                     setServerUrl(s.url);
+                    setAllowHttp(!!s.allowHttp);
                     setUsername(s.username);
                     setError(null);
                     void switchServer(s.id);
@@ -143,5 +164,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  warnBody: { gap: 8 },
+  allow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   saved: { gap: 8 },
 });

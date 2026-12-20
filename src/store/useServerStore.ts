@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { normalizeServerUrl } from '@/api/url';
+import { isHttps, normalizeServerUrl } from '@/api/url';
 
 /** A saved reNgine instance. Tokens never live here; they sit in secure-store per server id. */
 export interface Server {
@@ -9,6 +9,8 @@ export interface Server {
   label: string;
   url: string;
   username: string;
+  /** The user confirmed this server may be reached over plain http. Never set for https servers. */
+  allowHttp?: boolean;
 }
 
 interface ServerState {
@@ -39,6 +41,7 @@ export const useServerStore = create<ServerState>()(
           label: input.label || existing?.label || url.replace(/^https?:\/\//, ''),
           url,
           username: input.username,
+          allowHttp: isHttps(url) ? undefined : (input.allowHttp ?? existing?.allowHttp ?? false),
         };
         set((s) => ({
           servers: existing
@@ -59,6 +62,15 @@ export const useServerStore = create<ServerState>()(
     {
       name: 'rengine3.servers',
       storage: createJSONStorage(() => AsyncStorage),
+      version: 2,
+      // Servers saved before the opt-in existed keep working over http; new ones must confirm.
+      migrate: (persisted, version) => {
+        const state = persisted as { servers?: Server[]; activeId?: string | null };
+        if (version < 2 && state.servers) {
+          state.servers = state.servers.map((s) => (isHttps(s.url) ? s : { ...s, allowHttp: true }));
+        }
+        return state as ServerState;
+      },
       partialize: ({ servers, activeId }) => ({ servers, activeId }),
       onRehydrateStorage: () => () => useServerStore.setState({ hydrated: true }),
     },

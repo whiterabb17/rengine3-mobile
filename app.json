@@ -24,7 +24,13 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "io.rengine.mobile"
+      "package": "io.rengine.mobile",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -32,6 +38,7 @@
       "expo-font",
       "expo-background-task",
       "./plugins/withReleaseSigning",
+      "./plugins/withNetworkSecurity",
       [
         "expo-notifications",
         {

@@ -5,13 +5,13 @@ import {
   type AxiosRequestConfig,
   type InternalAxiosRequestConfig,
 } from 'axios';
-import { pairedSession } from '@/auth/pairing';
+import { pairedSession, transportAllowed } from '@/auth/pairing';
 import { coordinateRefresh, REFRESH_TIMEOUT_MS } from '@/auth/tokenStore';
 import { isFeatureRefusal, isProjectLost } from '@/config/features';
 import { activeServer } from '@/store/useServerStore';
 import { useSessionStore } from '@/store/useSessionStore';
 import { ACCESS_COOKIE, REFRESH_COOKIE, clearNativeCookies, extractTokens } from './cookies';
-import { apiBase } from './url';
+import { apiBase, originOf } from './url';
 
 export const REQUEST_TIMEOUT_MS = 60_000;
 
@@ -50,9 +50,17 @@ api.interceptors.request.use((config) => {
   const stamped = config as RetryConfig;
   const server = activeServer();
   if (!config.baseURL && server) {
+    if (!transportAllowed(server)) {
+      throw new ApiError(
+        'This server uses plain http. Allow unencrypted http for it in Servers, or use an https address.',
+        0,
+      );
+    }
     config.baseURL = apiBase(server.url);
     stamped._serverId = server.id;
   }
+  // Sign-in and token calls carry credentials: never follow a redirect to another place with them.
+  if (NO_REFRESH.includes(pathOf(config.url))) config.maxRedirects = 0;
   // The session's token goes only to the server it was issued by, and only on paths this client
   // built itself: never to an absolute URL or an explicit base the caller chose.
   const paired = stamped._serverId ? pairedSession() : null;
@@ -71,7 +79,20 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // The platform follows redirects on its own. If a credentialed call ended on another origin,
+    // its answer is not the server's and its tokens must not be kept.
+    const landed = (response.request as { responseURL?: string } | undefined)?.responseURL;
+    if (
+      originOf(landed) &&
+      response.config.baseURL &&
+      NO_REFRESH.includes(pathOf(response.config.url)) &&
+      originOf(landed) !== originOf(response.config.baseURL)
+    ) {
+      throw new ApiError('The server redirected this request to another address, so it was ignored.', 0);
+    }
+    return response;
+  },
   async (error: AxiosError) => {
     const config = error.config as RetryConfig | undefined;
     const status = error.response?.status ?? 0;
@@ -183,6 +204,8 @@ export async function refreshSession(staleAccess?: string): Promise<RefreshResul
     staleAccess ?? tokens.access,
     async (current) => {
       try {
+        // A leftover native cookie would otherwise ride along with the one we set by hand.
+        await clearNativeCookies();
         const response = await api.post('/auth/refresh', null, {
           baseURL: base,
           timeout: REFRESH_TIMEOUT_MS,

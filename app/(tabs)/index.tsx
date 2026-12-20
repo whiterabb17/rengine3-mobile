@@ -9,6 +9,7 @@ import { GeoCard } from '@/components/GeoCard';
 import { ScopeBar } from '@/components/ScopeBar';
 import { useTargetScope } from '@/hooks/useTargetScope';
 import { scopeSignature } from '@/store/useScopeStore';
+import { useFeature } from '@/store/useSessionStore';
 import { SeverityBar } from '@/components/SeverityBar';
 import {
   Badge,
@@ -42,6 +43,7 @@ export default function DashboardTab() {
 function Dashboard({ project }: { project: Project }) {
   const c = useColors();
   const [window, setWindow] = useState<DashboardWindow>('7d');
+  const canAddTarget = useFeature('targets');
   const { scope } = useTargetScope();
   const signature = scopeSignature(scope);
 
@@ -96,7 +98,7 @@ function Dashboard({ project }: { project: Project }) {
             <EmptyState
               title="Nothing scanned yet"
               description="Add a target and start a scan to see the attack surface here."
-              actionLabel="Add a target"
+              actionLabel={canAddTarget ? 'Add a target' : undefined}
               onAction={() => router.push('/target/new')}
             />
           ) : null}

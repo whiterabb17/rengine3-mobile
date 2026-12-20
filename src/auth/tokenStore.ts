@@ -5,10 +5,36 @@ const safe = (serverId: string) => serverId.replace(/[^A-Za-z0-9._-]/g, '_');
 const key = (serverId: string) => `rengine3_tokens_${safe(serverId)}`;
 const lockKey = (serverId: string) => `rengine3_refresh_lock_${safe(serverId)}`;
 
+/**
+ * Tokens stay on this device and are readable after the first unlock, so the background task can
+ * refresh them while the phone is locked, but they never move to a new device through a backup.
+ */
+const SECURE_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+};
+
+const migrated = new Set<string>();
+
+/** Items saved by earlier versions used the default accessibility; rewrite them once. */
+async function upgradeAccessibility(itemKey: string, raw: string): Promise<void> {
+  if (migrated.has(itemKey)) return;
+  migrated.add(itemKey);
+  try {
+    // Another isolate may have rotated the tokens since they were read; never write back an older pair.
+    if ((await SecureStore.getItemAsync(itemKey)) !== raw) return;
+    await SecureStore.setItemAsync(itemKey, raw, SECURE_OPTIONS);
+  } catch {
+    // Reading worked; the rewrite is retried on the next launch.
+    migrated.delete(itemKey);
+  }
+}
+
 export const REFRESH_TIMEOUT_MS = 15_000;
 const LOCK_TTL_MS = REFRESH_TIMEOUT_MS * 2;
 const LOCK_POLL_MS = 100;
 const LOCK_WAIT_MS = 5_000;
+// Two isolates can both pass the free-lock check; the later write wins, so let writes land before verifying.
+const LOCK_SETTLE_MS = 60;
 
 export type RefreshOutcome =
   | { status: 'ok'; tokens: SessionTokens }
@@ -34,9 +60,11 @@ function notify(serverId: string, tokens: SessionTokens | null): void {
   for (const listener of listeners) listener(serverId, tokens);
 }
 
-export async function loadTokens(serverId: string): Promise<SessionTokens | null> {
+/** upgrade rewrites an item saved with the old accessibility; only the launch path asks for it. */
+export async function loadTokens(serverId: string, upgrade = false): Promise<SessionTokens | null> {
   const raw = await SecureStore.getItemAsync(key(serverId));
   if (!raw) return null;
+  if (upgrade) await upgradeAccessibility(key(serverId), raw);
   try {
     const parsed = JSON.parse(raw) as SessionTokens;
     return parsed.access && parsed.refresh ? parsed : null;
@@ -46,7 +74,8 @@ export async function loadTokens(serverId: string): Promise<SessionTokens | null
 }
 
 export async function saveTokens(serverId: string, tokens: SessionTokens): Promise<void> {
-  await SecureStore.setItemAsync(key(serverId), JSON.stringify(tokens));
+  await SecureStore.setItemAsync(key(serverId), JSON.stringify(tokens), SECURE_OPTIONS);
+  migrated.add(key(serverId));
 }
 
 export async function clearTokens(serverId: string): Promise<void> {
@@ -128,7 +157,9 @@ async function executeRefresh(
       await SecureStore.setItemAsync(
         lockKey(serverId),
         JSON.stringify({ owner, expiresAt: Date.now() + LOCK_TTL_MS } satisfies StoredLock),
+        SECURE_OPTIONS,
       );
+      await sleep(LOCK_SETTLE_MS);
       const verify = await readLock(serverId);
       if (verify?.owner === owner) {
         acquired = true;
@@ -165,7 +196,9 @@ async function executeRefresh(
 
     const outcome = await perform(latest.tokens);
     if (outcome.status === 'ok') {
-      await saveTokens(serverId, outcome.tokens);
+      // The server has already rotated the refresh token. If it cannot be written, keep the new
+      // pair in memory anyway: replaying the old one would be read as theft and revoke every session.
+      await saveTokens(serverId, outcome.tokens).catch(() => undefined);
       notify(serverId, outcome.tokens);
     } else if (outcome.status === 'expired') {
       await clearTokens(serverId);

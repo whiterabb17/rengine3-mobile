@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { enginesApi, scansApi, targetsApi } from '@/api/resources';
 import { ProjectGate } from '@/components/ProjectGate';
+import { RequireFeature } from '@/components/RequireFeature';
 import {
   Badge,
   Button,
@@ -17,6 +18,7 @@ import {
   Text,
   toast,
 } from '@/components/ui';
+import { useFeature } from '@/store/useSessionStore';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius } from '@/theme/tokens';
 import type { Intensity, Project, Target } from '@/types/api';
@@ -35,7 +37,11 @@ const INTENSITY_HELP: Record<Intensity, string> = {
 };
 
 export default function NewScanScreen() {
-  return <ProjectGate>{(project) => <NewScan project={project} />}</ProjectGate>;
+  return (
+    <RequireFeature feature="scans">
+      <ProjectGate>{(project) => <NewScan project={project} />}</ProjectGate>
+    </RequireFeature>
+  );
 }
 
 function Option({
@@ -68,6 +74,7 @@ function Option({
 }
 
 function NewScan({ project }: { project: Project }) {
+  const canAddTarget = useFeature('targets');
   const params = useLocalSearchParams<{ targetId?: string }>();
   const queryClient = useQueryClient();
   const [target, setTarget] = useState<Target | null>(null);
@@ -141,7 +148,7 @@ function NewScan({ project }: { project: Project }) {
             ) : (
               <EmptyState
                 title="No targets"
-                actionLabel="Add a target"
+                actionLabel={canAddTarget ? 'Add a target' : undefined}
                 onAction={() => router.replace('/target/new')}
               />
             )}

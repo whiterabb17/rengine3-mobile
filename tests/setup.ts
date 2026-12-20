@@ -16,6 +16,7 @@ jest.mock('expo-secure-store', () => {
       store.delete(key);
     }),
     AFTER_FIRST_UNLOCK: 'AFTER_FIRST_UNLOCK',
+    AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY',
   };
 });
 

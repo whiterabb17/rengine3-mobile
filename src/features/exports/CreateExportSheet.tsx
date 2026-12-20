@@ -45,6 +45,7 @@ export function CreateExportSheet({
   const client = useQueryClient();
   const [format, setFormat] = useState<ExportFormat>('csv');
   const [evidence, setEvidence] = useState(false);
+  const [widenOk, setWidenOk] = useState(false);
   const bundle = dimension === BUNDLE;
   const hasEvidence = bundle || dimension === 'vulnerabilities';
 
@@ -64,7 +65,14 @@ export function CreateExportSheet({
       visible={visible}
       onClose={onClose}
       title="Export"
-      footer={<Button title="Create export" loading={create.isPending} onPress={() => create.mutate()} />}
+      footer={
+        <Button
+          title="Create export"
+          loading={create.isPending}
+          disabled={!!scopeNote && !widenOk}
+          onPress={() => create.mutate()}
+        />
+      }
     >
       <Text>
         {ids?.length ? `${ids.length} selected ` : 'All '}
@@ -72,9 +80,15 @@ export function CreateExportSheet({
         {bundle ? ' as one zip with a file per dimension' : ''}.
       </Text>
       {scopeNote ? (
-        <Text variant="caption" tone="muted">
-          The target scope bar does not apply to exports; this covers everything the list matches in the project.
-        </Text>
+        <>
+          <Text variant="caption" tone="warning">
+            The target scope on screen does not apply to exports. This export covers everything the list matches
+            across the whole project, which is more than you are looking at now.
+          </Text>
+          <View style={styles.wrap}>
+            <Chip label="Export the whole project" selected={widenOk} onPress={() => setWidenOk(!widenOk)} />
+          </View>
+        </>
       ) : null}
       {!bundle ? (
         <View style={styles.wrap}>

@@ -1,6 +1,7 @@
 import { transportAllowed } from '@/auth/pairing';
 import { clearTokens, loadTokens } from '@/auth/tokenStore';
 import { wipeServerData, wipeSessionCaches } from '@/auth/wipe';
+import { isFeatureRefusal } from '@/config/features';
 import { useInstanceStore } from '@/store/useInstanceStore';
 import { useProjectStore } from '@/store/useProjectStore';
 import { activeServer, useServerStore, type Server } from '@/store/useServerStore';
@@ -127,7 +128,7 @@ export async function restoreSession(): Promise<boolean> {
     await useSessionStore.getState().end(false);
     return false;
   }
-  const tokens = await loadTokens(server.id);
+  const tokens = await loadTokens(server.id, true);
   if (!tokens) {
     useSessionStore.setState({ status: 'signedOut', serverId: server.id, tokens: null, user: null });
     return false;
@@ -137,7 +138,8 @@ export async function restoreSession(): Promise<boolean> {
     await loadProfile();
   } catch (e) {
     // A network failure keeps the stored session; only a dead session signs out.
-    if (e instanceof ApiError && e.status === 401) {
+    // 401: the session is dead. 403: the account was disabled. Neither can recover by retrying.
+    if (e instanceof ApiError && (e.status === 401 || e.status === 403) && !isFeatureRefusal(e.status, e.message)) {
       await useSessionStore.getState().end(true);
       return false;
     }

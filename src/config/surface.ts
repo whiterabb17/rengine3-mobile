@@ -34,7 +34,7 @@ export const DIMENSION_SPECS: Record<Dimension, DimensionSpec> = {
     placeholder: 'severity:critical is:new',
   },
   software: { label: 'Software CVEs', noun: 'software CVE', icon: Package, placeholder: 'cve:CVE-2024-3400' },
-  secrets: { label: 'Secrets', noun: 'secret', icon: KeyRound, feature: 'secrets', placeholder: 'vendor:aws' },
+  secrets: { label: 'Secrets', noun: 'secret', icon: KeyRound, placeholder: 'vendor:aws' },
 };
 
 export function isDimension(value: string | undefined): value is Dimension {

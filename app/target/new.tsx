@@ -4,13 +4,18 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { targetsApi } from '@/api/resources';
 import { ProjectGate } from '@/components/ProjectGate';
+import { RequireFeature } from '@/components/RequireFeature';
 import { Badge, Button, Card, Input, Screen, Text, toast } from '@/components/ui';
 import { useColors } from '@/theme/ThemeProvider';
 import type { Project, TargetValidation } from '@/types/api';
 import { targetTypeLabel } from '@/utils/targets';
 
 export default function NewTargetScreen() {
-  return <ProjectGate>{(project) => <NewTarget project={project} />}</ProjectGate>;
+  return (
+    <RequireFeature feature="targets">
+      <ProjectGate>{(project) => <NewTarget project={project} />}</ProjectGate>
+    </RequireFeature>
+  );
 }
 
 const splitList = (value: string) =>

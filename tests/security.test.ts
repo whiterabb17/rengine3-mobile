@@ -1,8 +1,9 @@
 import MockAdapter from 'axios-mock-adapter';
 import * as Clipboard from 'expo-clipboard';
+import * as SecureStore from 'expo-secure-store';
 import { signIn } from '@/api/auth';
 import { api, get } from '@/api/client';
-import { saveTokens } from '@/auth/tokenStore';
+import { coordinateRefresh, saveTokens, subscribeTokenRefresh } from '@/auth/tokenStore';
 import { pairedSession } from '@/auth/pairing';
 import { isFeatureRefusal, SECRETS_MASKED } from '@/config/features';
 import { useServerStore } from '@/store/useServerStore';
@@ -231,5 +232,38 @@ describe('android network security config', () => {
     const xml = buildXml({ trustUser: false, bundledCa: null });
     expect(xml).not.toContain('src="user"');
     expect(xml).not.toContain('@raw');
+  });
+});
+describe('token storage', () => {
+  it('writes tokens readable after first unlock and never to another device', async () => {
+    const set = SecureStore.setItemAsync as jest.Mock;
+    set.mockClear();
+    await saveTokens('a', { access: 'x', refresh: 'y' });
+    expect(set).toHaveBeenCalledWith('rengine3_tokens_a', expect.any(String), {
+      keychainAccessible: 'AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY',
+    });
+  });
+
+  it('keeps a rotated pair in memory when it cannot be written, rather than replaying the old one', async () => {
+    const set = SecureStore.setItemAsync as jest.Mock;
+    const real = set.getMockImplementation();
+    // Fail only the token write, not the lock lease.
+    set.mockImplementation(async (key: string, value: string) => {
+      if (key.startsWith('rengine3_tokens_')) throw new Error('keystore unavailable');
+      return real?.(key, value);
+    });
+    const heard: unknown[] = [];
+    const off = subscribeTokenRefresh((id, tokens) => heard.push([id, tokens]));
+    try {
+      const outcome = await coordinateRefresh('a', 'a-access', async () => ({
+        status: 'ok',
+        tokens: { access: 'n-access', refresh: 'n-refresh' },
+      }));
+      expect(outcome.status).toBe('ok');
+      expect(heard).toEqual([['a', { access: 'n-access', refresh: 'n-refresh' }]]);
+    } finally {
+      off();
+      set.mockImplementation(real);
+    }
   });
 });

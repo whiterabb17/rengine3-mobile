@@ -60,6 +60,12 @@ function Compare({ project }: { project: Project }) {
   const [row, setRow] = useState<ChangeRow | null>(null);
   const [sharing, setSharing] = useState(false);
 
+  // A different baseline is a different comparison, so the dimension is chosen afresh.
+  const pickBaseline = (id: string | null) => {
+    setBaseline(id);
+    setDimension(null);
+  };
+
   const pair = useMemo(() => compareParams(project.id, current, baseline), [project.id, current, baseline]);
 
   const runs = useQuery({
@@ -77,12 +83,14 @@ function Compare({ project }: { project: Project }) {
   // Open on the busiest dimension, and on a verb that has rows.
   useEffect(() => {
     if (!summary.data) return;
+    // Keep what the user picked across refreshes; choose a default only when nothing valid is picked.
+    if (dimension && summary.data.dimensions.some((d) => d.dimension === dimension)) return;
     const first = orderDimensions(summary.data.dimensions)[0];
     if (first) {
       setDimension(first.dimension);
       setVerb(defaultVerb(first));
     }
-  }, [summary.data]);
+  }, [summary.data, dimension]);
 
   const rows = useInfiniteQuery({
     queryKey: ['compare', 'rows', pair, active?.dimension, verb],
@@ -126,13 +134,13 @@ function Compare({ project }: { project: Project }) {
           <Text tone="muted">Loading runs…</Text>
         ) : runs.data?.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-            <Chip label="Previous run" selected={baseline === null} onPress={() => setBaseline(null)} />
+            <Chip label="Previous run" selected={baseline === null} onPress={() => pickBaseline(null)} />
             {runs.data.map((r) => (
               <Chip
                 key={r.scan_id}
                 label={`${timeAgo(r.started_at)} · ${r.engine_name}`}
                 selected={baseline === r.scan_id}
-                onPress={() => (r.comparable ? setBaseline(r.scan_id) : toast.show(r.reason || 'Not comparable'))}
+                onPress={() => (r.comparable ? pickBaseline(r.scan_id) : toast.show(r.reason || 'Not comparable'))}
               />
             ))}
           </ScrollView>
@@ -182,7 +190,7 @@ function Compare({ project }: { project: Project }) {
                 title={`Use ${timeAgo(data.suggestion.started_at)} run instead`}
                 variant="outline"
                 size="sm"
-                onPress={() => setBaseline(data.suggestion?.scan_id ?? null)}
+                onPress={() => pickBaseline(data.suggestion?.scan_id ?? null)}
               />
             ) : null}
             <Button

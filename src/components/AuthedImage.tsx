@@ -30,7 +30,7 @@ export function AuthedImage({ path, style, contentFit = 'cover', onPress, access
       setFailed(true);
       return;
     }
-    if (await refreshIfUnauthorized(SCREENSHOT_PATH, { path })) setAttempt(1);
+    if (await refreshIfUnauthorized(SCREENSHOT_PATH, { path }, source?.headers.Authorization ?? '')) setAttempt(1);
     else setFailed(true);
   };
 

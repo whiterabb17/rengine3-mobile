@@ -19,13 +19,22 @@ export function authedSource(path: string, params: Record<string, unknown> = {})
 }
 
 /**
- * Refreshes the session only when the server answers 401 for this path. A missing file or a server error
- * is not an authentication problem and must not rotate the refresh token.
+ * After a failed load, decides whether to try again. `usedBearer` is the Authorization header the failed
+ * attempt sent. If the session has moved on since, another caller already refreshed it and a retry will
+ * use the new token. Otherwise the session is rotated only when the server answers 401 for this path:
+ * a missing file or a server error is not an authentication problem and must not burn a refresh token.
  */
-export async function refreshIfUnauthorized(path: string, params: Record<string, unknown> = {}): Promise<boolean> {
+export async function refreshIfUnauthorized(
+  path: string,
+  params: Record<string, unknown>,
+  usedBearer: string,
+): Promise<boolean> {
+  const stale = usedBearer.replace(/^Bearer\s+/i, '');
+  const current = useSessionStore.getState().tokens?.access;
+  if (!current) return false;
+  if (current !== stale) return true;
   const source = authedSource(path, params);
   if (!source) return false;
-  const stale = source.headers.Authorization.slice('Bearer '.length);
   const controller = new AbortController();
   let status = 0;
   try {
@@ -59,15 +68,17 @@ export async function downloadToCache(
   params: Record<string, unknown> = {},
 ): Promise<File> {
   const target = new File(cacheFolder(), safeFilename(filename));
+  let used = '';
   const attempt = () => {
     const source = authedSource(path, params);
     if (!source) throw new Error('Not signed in.');
+    used = source.headers.Authorization;
     return File.downloadFileAsync(source.uri, target, { headers: source.headers, idempotent: true });
   };
   try {
     await attempt();
   } catch (error) {
-    if (!(await refreshIfUnauthorized(path, params))) throw error;
+    if (!(await refreshIfUnauthorized(path, params, used))) throw error;
     await attempt();
   }
   return target;

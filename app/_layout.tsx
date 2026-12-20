@@ -1,0 +1,199 @@
+// Per-weight paths keep the other font files out of the bundle.
+import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
+import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
+import { DMSans_600SemiBold } from '@expo-google-fonts/dm-sans/600SemiBold';
+import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
+import { JetBrainsMono_400Regular } from '@expo-google-fonts/jetbrains-mono/400Regular';
+import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono/500Medium';
+import { DarkTheme, DefaultTheme, ThemeProvider as NavThemeProvider } from '@react-navigation/native';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
+import * as Notifications from 'expo-notifications';
+import { router, Stack, useSegments } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { restoreSession } from '@/api/auth';
+import { ApiError } from '@/api/client';
+import { loadTokens } from '@/auth/tokenStore';
+import { ToastHost } from '@/components/ui';
+import { useCurrentProject } from '@/hooks/useProject';
+import { useLiveEvents } from '@/live/useLiveEvents';
+import { registerNotificationTask, unregisterNotificationTask } from '@/notifications/background';
+import { configureNotifications, ensurePermission } from '@/notifications/local';
+import { useServerStore } from '@/store/useServerStore';
+import { useSessionStore } from '@/store/useSessionStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
+import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
+import { fonts } from '@/theme/tokens';
+
+void SplashScreen.preventAutoHideAsync();
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      retry: (count, error) =>
+        count < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
+    },
+  },
+});
+
+export default function RootLayout() {
+  const [loaded] = useFonts({
+    DMSans_400Regular,
+    DMSans_500Medium,
+    DMSans_600SemiBold,
+    DMSans_700Bold,
+    JetBrainsMono_400Regular,
+    JetBrainsMono_500Medium,
+  });
+  const hydrated = useServerStore((s) => s.hydrated);
+  const status = useSessionStore((s) => s.status);
+
+  useEffect(() => {
+    if (hydrated) void restoreSession();
+  }, [hydrated]);
+
+  useEffect(() => {
+    if (loaded && status !== 'loading') void SplashScreen.hideAsync();
+  }, [loaded, status]);
+
+  if (!loaded || status === 'loading') return null;
+
+  return (
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <Shell />
+        </ThemeProvider>
+      </QueryClientProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function Shell() {
+  const { scheme, colors } = useTheme();
+  const status = useSessionStore((s) => s.status);
+  const segments = useSegments();
+
+  useAuthRedirect(status, segments[0]);
+  useScopeReset();
+  useLiveEvents();
+  useNotificationSetup(status === 'signedIn');
+  useTokenResync();
+
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const navTheme = {
+    ...base,
+    colors: {
+      ...base.colors,
+      primary: colors.primary,
+      background: colors.background,
+      card: colors.background,
+      text: colors.foreground,
+      border: colors.border,
+      notification: colors.destructive,
+    },
+  };
+
+  return (
+    <NavThemeProvider value={navTheme}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.background },
+          headerTintColor: colors.foreground,
+          headerTitleStyle: { fontFamily: fonts.sansSemibold },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: colors.background },
+          headerBackButtonDisplayMode: 'minimal',
+        }}
+      >
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="scan/[id]" options={{ title: 'Scan' }} />
+        <Stack.Screen name="scan/new" options={{ title: 'Start a scan', presentation: 'modal' }} />
+        <Stack.Screen name="target/[id]" options={{ title: 'Target' }} />
+        <Stack.Screen name="target/new" options={{ title: 'Add target', presentation: 'modal' }} />
+        <Stack.Screen name="finding/[id]" options={{ title: 'Finding' }} />
+        <Stack.Screen name="surface/[dimension]" options={{ title: 'Surface' }} />
+        <Stack.Screen name="whats-new" options={{ title: "What's new" }} />
+        <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="settings/servers" options={{ title: 'Servers' }} />
+        <Stack.Screen name="settings/about" options={{ title: 'About' }} />
+      </Stack>
+      <ToastHost />
+    </NavThemeProvider>
+  );
+}
+
+function useAuthRedirect(status: string, group: string | undefined) {
+  useEffect(() => {
+    const inAuth = group === '(auth)';
+    if (status === 'signedOut' && !inAuth) router.replace('/login');
+    else if (status === 'signedIn' && inAuth) router.replace('/');
+  }, [status, group]);
+}
+
+/** Cached rows belong to one server and one project; drop them when either changes. */
+function useScopeReset() {
+  const client = useQueryClient();
+  const serverId = useSessionStore((s) => s.serverId);
+  const projectId = useCurrentProject()?.id;
+  const previous = useRef({ serverId, projectId });
+  useEffect(() => {
+    const before = previous.current;
+    if (before.serverId !== serverId) {
+      client.clear();
+    } else if (before.projectId && before.projectId !== projectId) {
+      client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'projects' });
+    }
+    previous.current = { serverId, projectId };
+  }, [client, serverId, projectId]);
+}
+
+function useNotificationSetup(signedIn: boolean) {
+  const enabled = useSettingsStore((s) => s.notificationsEnabled);
+  const minutes = useSettingsStore((s) => s.pollMinutes);
+
+  useEffect(() => {
+    configureNotifications();
+    const follow = (response: Notifications.NotificationResponse | null) => {
+      const url = response?.notification.request.content.data?.url;
+      if (typeof url === 'string') router.push(url as never);
+    };
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      follow(response);
+      void Notifications.clearLastNotificationResponseAsync();
+    });
+    const sub = Notifications.addNotificationResponseReceivedListener(follow);
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!signedIn || !enabled) {
+      void unregisterNotificationTask();
+      return;
+    }
+    void (async () => {
+      if (await ensurePermission()) await registerNotificationTask(minutes);
+    })();
+  }, [signedIn, enabled, minutes]);
+}
+
+/** The background task may rotate tokens while the app sleeps; pick them up on return. */
+function useTokenResync() {
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', async (next) => {
+      if (next !== 'active') return;
+      const { serverId, tokens } = useSessionStore.getState();
+      if (!serverId || !tokens) return;
+      const stored = await loadTokens(serverId);
+      if (stored && stored.access !== tokens.access) useSessionStore.setState({ tokens: stored });
+    });
+    return () => sub.remove();
+  }, []);
+}

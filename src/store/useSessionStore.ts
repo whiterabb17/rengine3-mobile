@@ -1,0 +1,53 @@
+import { create } from 'zustand';
+import type { SessionTokens } from '@/api/cookies';
+import { clearTokens, saveTokens } from '@/auth/tokenStore';
+import type { About, User } from '@/types/api';
+
+export type SessionStatus = 'loading' | 'signedOut' | 'signedIn';
+
+interface SessionState {
+  status: SessionStatus;
+  serverId: string | null;
+  tokens: SessionTokens | null;
+  user: User | null;
+  about: About | null;
+  start: (serverId: string, tokens: SessionTokens) => Promise<void>;
+  setTokens: (tokens: SessionTokens) => Promise<void>;
+  setUser: (user: User | null) => void;
+  setAbout: (about: About | null) => void;
+  /** Drops the session for the active server; `forget` also deletes its stored tokens. */
+  end: (forget?: boolean) => Promise<void>;
+}
+
+export const useSessionStore = create<SessionState>((set, get) => ({
+  status: 'loading',
+  serverId: null,
+  tokens: null,
+  user: null,
+  about: null,
+  start: async (serverId, tokens) => {
+    await saveTokens(serverId, tokens);
+    set({ serverId, tokens, status: 'signedIn', user: null, about: null });
+  },
+  setTokens: async (tokens) => {
+    const { serverId } = get();
+    if (serverId) await saveTokens(serverId, tokens);
+    set({ tokens });
+  },
+  setUser: (user) => set({ user }),
+  setAbout: (about) => set({ about }),
+  end: async (forget = true) => {
+    const { serverId } = get();
+    if (serverId && forget) await clearTokens(serverId);
+    set({ status: 'signedOut', tokens: null, user: null, about: null, serverId: forget ? null : serverId });
+  },
+}));
+
+export function hasFeature(user: User | null, feature: string): boolean {
+  if (!user) return false;
+  return user.is_superuser || user.effective_features.includes(feature);
+}
+
+export function useFeature(feature: string): boolean {
+  return useSessionStore((s) => hasFeature(s.user, feature));
+}

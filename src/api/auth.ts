@@ -1,0 +1,157 @@
+import { clearTokens, loadTokens } from '@/auth/tokenStore';
+import { useProjectStore } from '@/store/useProjectStore';
+import { activeServer, useServerStore, type Server } from '@/store/useServerStore';
+import { useSessionStore } from '@/store/useSessionStore';
+import type { About, LoginResponse, User } from '@/types/api';
+import { ApiError, api, get, sessionCookieHeader } from './client';
+import { clearNativeCookies, extractTokens, type SessionTokens } from './cookies';
+import { apiBase, normalizeServerUrl } from './url';
+
+export type SignInResult =
+  | { kind: 'signedIn'; server: Server }
+  | { kind: 'mfa'; mfaToken: string };
+
+export interface Credentials {
+  serverUrl: string;
+  username: string;
+  password: string;
+  label?: string;
+}
+
+async function finish(
+  base: string,
+  headers: Record<string, unknown>,
+  creds: Pick<Credentials, 'serverUrl' | 'username' | 'label'>,
+): Promise<SignInResult> {
+  const found = await extractTokens(headers, base);
+  await clearNativeCookies();
+  if (!found.access || !found.refresh) {
+    throw new ApiError(
+      'Signed in, but the server sent no session cookies the app could read. ' +
+        'Use an https address, or check that a proxy is not stripping Set-Cookie.',
+      0,
+    );
+  }
+  const server = useServerStore.getState().upsert({
+    url: creds.serverUrl,
+    username: creds.username,
+    label: creds.label ?? '',
+  });
+  useServerStore.getState().setActive(server.id);
+  await useSessionStore.getState().start(server.id, found as SessionTokens);
+  await loadProfile();
+  return { kind: 'signedIn', server };
+}
+
+export async function signIn(creds: Credentials): Promise<SignInResult> {
+  const base = apiBase(creds.serverUrl);
+  await clearNativeCookies();
+  const response = await api.post<LoginResponse>(
+    '/auth/login',
+    { username: creds.username, password: creds.password },
+    { baseURL: base },
+  );
+  if (response.data?.mfa_required && response.data.mfa_token) {
+    return { kind: 'mfa', mfaToken: response.data.mfa_token };
+  }
+  return finish(base, response.headers as Record<string, unknown>, creds);
+}
+
+export async function verifyTwoFactor(
+  creds: Pick<Credentials, 'serverUrl' | 'username' | 'label'>,
+  mfaToken: string,
+  code: string,
+): Promise<SignInResult> {
+  const base = apiBase(creds.serverUrl);
+  const response = await api.post<LoginResponse>(
+    '/auth/2fa/login',
+    { mfa_token: mfaToken, code: code.replace(/\s+/g, '') },
+    { baseURL: base },
+  );
+  return finish(base, response.headers as Record<string, unknown>, creds);
+}
+
+/** Reads the signed-in user and instance facts that gate screens. */
+export async function loadProfile(): Promise<User> {
+  const user = await get<User>('/auth/me');
+  useSessionStore.getState().setUser(user);
+  get<About>('/about')
+    .then((about) => useSessionStore.getState().setAbout(about))
+    .catch(() => undefined);
+  return user;
+}
+
+/** Restores the active server's session at launch, or after switching servers. */
+export async function restoreSession(): Promise<boolean> {
+  const server = activeServer();
+  if (!server) {
+    await useSessionStore.getState().end(false);
+    return false;
+  }
+  const tokens = await loadTokens(server.id);
+  if (!tokens) {
+    useSessionStore.setState({ status: 'signedOut', serverId: server.id, tokens: null, user: null });
+    return false;
+  }
+  useSessionStore.setState({ status: 'signedIn', serverId: server.id, tokens, user: null, about: null });
+  try {
+    await loadProfile();
+  } catch (e) {
+    // A network failure keeps the stored session; only a dead session signs out.
+    if (e instanceof ApiError && e.status === 401) {
+      await useSessionStore.getState().end(true);
+      return false;
+    }
+  }
+  return true;
+}
+
+export async function switchServer(serverId: string): Promise<boolean> {
+  useServerStore.getState().setActive(serverId);
+  return restoreSession();
+}
+
+export async function signOut(): Promise<void> {
+  const cookie = sessionCookieHeader();
+  const server = activeServer();
+  if (cookie && server) {
+    // Revoke both tokens server-side; a failure here must not keep the user signed in.
+    await api
+      .post('/auth/logout', null, { baseURL: apiBase(server.url), headers: { Cookie: cookie } })
+      .catch(() => undefined);
+  }
+  await clearNativeCookies();
+  await useSessionStore.getState().end(true);
+}
+
+/** Leaves the current session intact and opens the sign-in form for another server. */
+export async function addServer(): Promise<void> {
+  useServerStore.getState().setActive(null);
+  await useSessionStore.getState().end(false);
+}
+
+/** Revokes a saved server's session where possible and deletes everything kept for it. */
+export async function forgetServer(serverId: string): Promise<void> {
+  const server = useServerStore.getState().servers.find((s) => s.id === serverId);
+  if (serverId === useServerStore.getState().activeId) {
+    await signOut();
+  } else if (server) {
+    const tokens = await loadTokens(serverId);
+    if (tokens) {
+      await api
+        .post('/auth/logout', null, {
+          baseURL: apiBase(server.url),
+          headers: {
+            Authorization: `Bearer ${tokens.access}`,
+            Cookie: `access_token=${tokens.access}; refresh_token=${tokens.refresh}`,
+          },
+        })
+        .catch(() => undefined);
+    }
+  }
+  await clearTokens(serverId);
+  useProjectStore.getState().forgetServer(serverId);
+  useServerStore.getState().remove(serverId);
+}
+
+export { normalizeServerUrl };

@@ -1,0 +1,89 @@
+# reNgine mobile
+
+The mobile companion for [reNgine 3](https://github.com/Security-Tools-Alliance/rengine). It is to reNgine 3 what `r3ngine-mobile` is to r3ngine: watch scans as they run, launch new ones, browse what they found, and get told when something needs you, with the reNgine 3 design and API.
+
+Built with Expo SDK 54, expo-router, React Query and zustand.
+
+## What it does
+
+- **Sign in** with the same account as the web app, including two-factor codes. Save several servers and switch between them without signing out.
+- **Projects**: pick a project from the header; every screen follows it.
+- **Dashboard**: findings by severity, the "act on first" queue (KEV first), surface totals and recent activity, over 7, 14 or 30 days.
+- **Targets**: search, add (with live validation), open a target's results, and start a scan from it.
+- **Scans**: filter by state, follow a scan's stages and live events, pause, resume or cancel, and launch scans with an engine and intensity.
+- **Surface**: web assets, endpoints, services, IP addresses, vulnerabilities, software CVEs and secrets, each searchable with the reNgine query language (`severity:critical is:new`, `port:22`, …) and scoped to a project, target or scan.
+- **Findings**: severity, CVE and KEV, EPSS, CVSS, description, remediation, request and response, a copyable curl command, and triage.
+- **Notifications**: an inbox in the app, plus background checks that raise system notifications while the app is closed.
+- **What's new**: changes since your last visit or over a window, and a "caught up" mark shared with the web app.
+- **Live updates**: an event stream keeps scans, the dashboard and the inbox current while the app is open.
+- **Settings**: light, dark or system theme; notification interval; live updates; server list; about.
+
+Screens and actions respect the account's features: no scan buttons without `scans`, no secrets without `secrets`, no triage without `triage`.
+
+## Compatibility
+
+Works with reNgine **3.0.x** and needs no server changes. The app signs in through the normal `/api/v1/auth/login` endpoint, reads the session cookies the server sets, keeps them in the device's secure storage, and sends the access token as a `Bearer` header. Refreshes rotate the pair exactly like the browser does.
+
+### Server setup
+
+- **Use https.** Outside debug mode reNgine marks its session cookies `Secure`. Over plain http your password travels unencrypted, and the app warns you before you sign in.
+- Put the server's address in the app the way you open the web app, for example `rengine.example.com` or `https://10.0.0.5:8443`. A pasted `/api/v1` suffix is ignored.
+- A reverse proxy in front of reNgine must pass `Set-Cookie` through on `/api/v1/auth/*`, and must not buffer `/api/v1/events/stream` (server-sent events). For nginx: `proxy_buffering off;` on that location.
+- The account needs the features for what it should do in the app (`scans`, `targets`, `triage`, `secrets`). Administrators have them all.
+
+### Sessions and security
+
+- Tokens are stored per server in the Keychain or Android Keystore (`expo-secure-store`), never in plain storage.
+- Only one refresh runs at a time, and the app adopts tokens the background task already rotated instead of replaying an old refresh token. reNgine treats a replayed refresh token as theft and revokes all of the user's sessions.
+- Signing out or removing a server revokes its tokens on the server.
+
+## Development
+
+Requirements: Node 20+, and Android Studio or Xcode for native builds. The app uses native modules (secure storage, cookie manager, background tasks), so it runs in a development build, not Expo Go.
+
+```bash
+npm install
+npm run android      # build and install a development build on a device or emulator
+npm run ios
+npm start            # start Metro for an installed development build
+```
+
+Checks:
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+```
+
+CI runs all three on every push and pull request.
+
+### Layout
+
+```
+app/                 routes (expo-router)
+  (auth)/            sign-in and two-factor
+  (tabs)/            dashboard, targets, scans, surface, more
+  scan/ target/ finding/ surface/ settings/
+src/
+  api/               axios client, auth, cookies, typed resources
+  live/              server-sent events client
+  notifications/     background polling and local notifications
+  store/             zustand stores (servers, session, project, settings)
+  theme/             reNgine 3 design tokens and theme provider
+  components/        shared UI
+tests/               jest
+```
+
+Design tokens in `src/theme/tokens.ts` are converted from the reNgine 3 web app's `app.css`. Use `useColors()` for colours rather than hard-coding them.
+
+## Building
+
+```bash
+npm run icons        # render app icons from the logo
+npm run build:dev    # debug APK into .build/ with its SHA-256
+npm run build:prod   # release APK into .build/
+npm run build:eas    # cloud build with EAS (profiles in eas.json)
+```
+
+`build:dev` and `build:prod` run Gradle on the generated `android/` project, so run `npx expo prebuild -p android` once first. Release builds need your own signing config in `android/app/build.gradle`.

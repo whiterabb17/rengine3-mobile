@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { Bug, Globe, KeyRound, Link2, Network, Package, Server } from 'lucide-react-native';
+import type { Feature } from './features';
 
 /** The seven result dimensions of a rengine3 scan, in the web app's order. */
 export const DIMENSIONS = [
@@ -17,7 +18,7 @@ export interface DimensionSpec {
   label: string;
   noun: string;
   icon: LucideIcon;
-  feature?: string;
+  feature?: Feature;
   placeholder: string;
 }
 

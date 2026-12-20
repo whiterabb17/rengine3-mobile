@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { SessionTokens } from '@/api/cookies';
 import { clearTokens, saveTokens, subscribeTokenRefresh } from '@/auth/tokenStore';
+import { holdsFeature, type Feature } from '@/config/features';
 import type { About, User } from '@/types/api';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'signedIn';
@@ -62,11 +63,11 @@ subscribeTokenRefresh((serverId, tokens) => {
   }
 });
 
-export function hasFeature(user: User | null, feature: string): boolean {
-  if (!user) return false;
-  return user.is_superuser || user.effective_features.includes(feature);
+/** `effective_features` already folds in the superuser role and the instance mode. */
+export function hasFeature(user: User | null, feature: Feature): boolean {
+  return holdsFeature(user, feature);
 }
 
-export function useFeature(feature: string): boolean {
+export function useFeature(feature: Feature): boolean {
   return useSessionStore((s) => hasFeature(s.user, feature));
 }

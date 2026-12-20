@@ -61,8 +61,10 @@ describe('backoffDelay', () => {
 describe('hasFeature', () => {
   const user = (over: Partial<User>) => ({ is_superuser: false, effective_features: [], ...over }) as User;
 
-  it('grants superusers everything', () => {
-    expect(hasFeature(user({ is_superuser: true }), 'secrets')).toBe(true);
+  it('trusts the server to fold the superuser role into effective features', () => {
+    expect(hasFeature(user({ is_superuser: true, effective_features: ['secrets'] }), 'secrets')).toBe(true);
+    // Mode-offered features stay off for superusers too, e.g. Bounty Hub in corporate mode.
+    expect(hasFeature(user({ is_superuser: true, effective_features: ['secrets'] }), 'bounty_hub')).toBe(false);
   });
 
   it('reads effective features', () => {

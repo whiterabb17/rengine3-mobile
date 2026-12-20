@@ -12,13 +12,15 @@ import * as Notifications from 'expo-notifications';
 import { router, Stack, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
-import { AppState } from 'react-native';
+import { useEffect, useMemo, useRef } from 'react';
+import { AppState, StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { restoreSession, switchServer } from '@/api/auth';
-import { ApiError } from '@/api/client';
+import { loadProfile, restoreSession, switchServer } from '@/api/auth';
+import { ApiError, onFeatureRefused, onProjectLost } from '@/api/client';
 import { loadTokens } from '@/auth/tokenStore';
-import { ToastHost } from '@/components/ui';
+import { toast, ToastHost } from '@/components/ui';
+import { refusalReload } from '@/config/features';
 import { useCurrentProject } from '@/hooks/useProject';
 import { useLiveEvents } from '@/live/useLiveEvents';
 import { registerNotificationTask, unregisterNotificationTask } from '@/notifications/background';
@@ -64,15 +66,19 @@ export default function RootLayout() {
   if (!loaded || status === 'loading') return null;
 
   return (
-    <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <Shell />
-        </ThemeProvider>
-      </QueryClientProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider>
+            <Shell />
+          </ThemeProvider>
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({ root: { flex: 1 } });
 
 function Shell() {
   const { scheme, colors } = useTheme();
@@ -81,6 +87,7 @@ function Shell() {
 
   useAuthRedirect(status, segments[0]);
   useScopeReset();
+  useAccessReconcile();
   useLiveEvents();
   useNotificationSetup(status === 'signedIn');
   useTokenResync();
@@ -156,6 +163,27 @@ function useScopeReset() {
     }
     previous.current = { serverId, projectId };
   }, [client, serverId, projectId]);
+}
+
+/** Keeps grants and project membership current when the server refuses a request. */
+function useAccessReconcile() {
+  const client = useQueryClient();
+  const serverId = useSessionStore((s) => s.serverId);
+  const reload = useMemo(() => refusalReload(() => loadProfile()), []);
+
+  useEffect(() => reload.reset(), [reload, serverId]);
+
+  useEffect(() => {
+    const offRefused = onFeatureRefused((message) => void reload.refused(message));
+    const offLost = onProjectLost(() => {
+      void client.invalidateQueries({ queryKey: ['projects'] });
+      toast.show('That project is no longer available.');
+    });
+    return () => {
+      offRefused();
+      offLost();
+    };
+  }, [client, reload]);
 }
 
 function useNotificationSetup(signedIn: boolean) {

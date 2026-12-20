@@ -5,6 +5,10 @@ import { StyleSheet, View } from 'react-native';
 import { AlertTriangle, Crosshair, Flame, Radar } from 'lucide-react-native';
 import { dashboardApi } from '@/api/resources';
 import { ProjectGate } from '@/components/ProjectGate';
+import { GeoCard } from '@/components/GeoCard';
+import { ScopeBar } from '@/components/ScopeBar';
+import { useTargetScope } from '@/hooks/useTargetScope';
+import { scopeSignature } from '@/store/useScopeStore';
 import { SeverityBar } from '@/components/SeverityBar';
 import {
   Badge,
@@ -38,14 +42,16 @@ export default function DashboardTab() {
 function Dashboard({ project }: { project: Project }) {
   const c = useColors();
   const [window, setWindow] = useState<DashboardWindow>('7d');
+  const { scope } = useTargetScope();
+  const signature = scopeSignature(scope);
 
   const overview = useQuery({
-    queryKey: ['dashboard', 'overview', project.id, window],
-    queryFn: () => dashboardApi.overview(project.id, window),
+    queryKey: ['dashboard', 'overview', project.id, window, signature],
+    queryFn: () => dashboardApi.overview(project.id, window, scope),
   });
   const activity = useQuery({
-    queryKey: ['dashboard', 'activity', project.id, window],
-    queryFn: () => dashboardApi.activity(project.id, window),
+    queryKey: ['dashboard', 'activity', project.id, window, signature],
+    queryFn: () => dashboardApi.activity(project.id, window, scope),
   });
   const readiness = useQuery({
     queryKey: ['dashboard', 'readiness'],
@@ -66,6 +72,7 @@ function Dashboard({ project }: { project: Project }) {
 
   return (
     <Screen scroll refreshing={overview.isRefetching} onRefresh={refresh}>
+      <ScopeBar />
       <Tabs items={WINDOWS} value={window} onChange={setWindow} />
 
       {readiness.data && !readiness.data.worker_online ? (
@@ -132,6 +139,8 @@ function Dashboard({ project }: { project: Project }) {
             <SeverityBar counts={severities} />
           </Card>
 
+          <GeoCard projectId={project.id} />
+
           {data.surface.length ? (
             <Card title="Attack surface">
               <View style={styles.grid}>
@@ -174,7 +183,10 @@ function Dashboard({ project }: { project: Project }) {
                     </>
                   }
                   onPress={() =>
-                    router.push({ pathname: '/finding/[id]', params: { id: f.id, scanId: f.scan_id } })
+                    router.push({
+                      pathname: '/finding/[id]',
+                      params: { id: f.id, scanId: f.scan_id, projectId: project.id },
+                    })
                   }
                 />
               ))}

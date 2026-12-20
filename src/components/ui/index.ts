@@ -1,6 +1,7 @@
 export { Badge, SeverityBadge } from './Badge';
 export { Button } from './Button';
 export { Card } from './Card';
+export { Chip } from './Chip';
 export { EmptyState, ErrorState } from './EmptyState';
 export { Input } from './Input';
 export { ListRow } from './ListRow';

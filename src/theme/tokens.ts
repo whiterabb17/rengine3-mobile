@@ -38,6 +38,9 @@ export interface Palette {
   ring: string;
   codeSurface: string;
   codeFg: string;
+  /** Full-screen media backdrop and the ink drawn on it, the same in both schemes. */
+  scrim: string;
+  onScrim: string;
   chart: [string, string, string, string, string];
   severity: Record<Severity, SeverityColors>;
 }
@@ -68,6 +71,8 @@ const light: Palette = {
   ring: '#325cbd',
   codeSurface: '#f8f9fc',
   codeFg: '#3f424a',
+  scrim: '#000000f2',
+  onScrim: '#f9fafc',
   chart: ['#0091ad', '#008a39', '#943ca7', '#c85d00', '#cd3380'],
   severity: {
     critical: { solid: '#c10007', wash: '#ffe2e2', ink: '#c10007' },
@@ -105,6 +110,8 @@ const dark: Palette = {
   ring: '#6e9bfb',
   codeSurface: '#111419',
   codeFg: '#ced1d6',
+  scrim: '#000000f2',
+  onScrim: '#f9fafc',
   chart: ['#21a3bc', '#139948', '#b25ec5', '#d97230', '#d8488c'],
   severity: {
     critical: { solid: '#fb2c36', wash: '#ff64671f', ink: '#ff6467' },

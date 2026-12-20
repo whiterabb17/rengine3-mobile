@@ -1,8 +1,9 @@
 import { clearTokens, loadTokens } from '@/auth/tokenStore';
+import { useInstanceStore } from '@/store/useInstanceStore';
 import { useProjectStore } from '@/store/useProjectStore';
 import { activeServer, useServerStore, type Server } from '@/store/useServerStore';
 import { useSessionStore } from '@/store/useSessionStore';
-import type { About, LoginResponse, User } from '@/types/api';
+import type { About, InstanceSettings, LoginResponse, User } from '@/types/api';
 import { ApiError, api, get, sessionCookieHeader } from './client';
 import { clearNativeCookies, extractTokens, type SessionTokens } from './cookies';
 import { apiBase, normalizeServerUrl } from './url';
@@ -78,7 +79,22 @@ export async function loadProfile(): Promise<User> {
   get<About>('/about')
     .then((about) => useSessionStore.getState().setAbout(about))
     .catch(() => undefined);
+  void loadInstance();
   return user;
+}
+
+/** Instance mode, name and capabilities; every signed-in account may read them. */
+export async function loadInstance(): Promise<void> {
+  const serverId = useSessionStore.getState().serverId;
+  if (!serverId) return;
+  try {
+    const settings = await get<InstanceSettings>('/instance-settings');
+    if (useSessionStore.getState().serverId === serverId) {
+      useInstanceStore.getState().set(serverId, settings);
+    }
+  } catch {
+    // Older servers or a transient failure: screens fall back to /about's mode.
+  }
 }
 
 /** Restores the active server's session at launch, or after switching servers. */

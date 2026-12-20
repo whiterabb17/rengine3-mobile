@@ -1,11 +1,11 @@
 import { router } from 'expo-router';
 import { Alert, StyleSheet, Switch, View } from 'react-native';
-import { Bell, Info, LogOut, Server, Sparkles } from 'lucide-react-native';
+import { Bell, Download, Info, LogOut, Server, Sparkles } from 'lucide-react-native';
 import { signOut } from '@/api/auth';
 import { Button, Card, ListRow, Screen, Tabs, Text } from '@/components/ui';
 import { useLiveStore } from '@/live/events';
 import { useActiveServer } from '@/store/useServerStore';
-import { useSessionStore } from '@/store/useSessionStore';
+import { useFeature, useSessionStore } from '@/store/useSessionStore';
 import { POLL_INTERVALS, useSettingsStore } from '@/store/useSettingsStore';
 import type { ThemePreference } from '@/theme/ThemeProvider';
 import { useColors } from '@/theme/ThemeProvider';
@@ -47,6 +47,7 @@ export default function MoreTab() {
   const server = useActiveServer();
   const settings = useSettingsStore();
   const live = useLiveStore((s) => s.state);
+  const canReport = useFeature('reporting');
   const icon = (Icon: typeof Bell) => <Icon size={18} color={c.primary} />;
 
   const confirmSignOut = () =>
@@ -70,6 +71,7 @@ export default function MoreTab() {
       <View>
         <ListRow title="What's new" leading={icon(Sparkles)} onPress={() => router.push('/whats-new')} />
         <ListRow title="Notifications" leading={icon(Bell)} onPress={() => router.push('/notifications')} />
+        {canReport ? <ListRow title="Exports" leading={icon(Download)} onPress={() => router.push('/exports')} /> : null}
         <ListRow
           title="Servers"
           subtitle={server?.label}

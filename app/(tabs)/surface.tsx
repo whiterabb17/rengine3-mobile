@@ -3,6 +3,9 @@ import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { surfaceApi } from '@/api/resources';
 import { ProjectGate } from '@/components/ProjectGate';
+import { ScopeBar } from '@/components/ScopeBar';
+import { useTargetScope } from '@/hooks/useTargetScope';
+import { isEmptyScope } from '@/store/useScopeStore';
 import { Card, ErrorState, ListRow, Screen, SkeletonList, StatCard, Text } from '@/components/ui';
 import { DIMENSIONS, DIMENSION_SPECS, dimensionFromServer } from '@/config/surface';
 import { useSessionStore, hasFeature } from '@/store/useSessionStore';
@@ -17,6 +20,7 @@ export default function SurfaceTab() {
 function Surface({ project }: { project: Project }) {
   const c = useColors();
   const user = useSessionStore((s) => s.user);
+  const scoped = !isEmptyScope(useTargetScope().scope);
   const overview = useQuery({
     queryKey: ['surface', project.id],
     queryFn: () => surfaceApi.overview(project.id),
@@ -32,6 +36,7 @@ function Surface({ project }: { project: Project }) {
 
   return (
     <Screen scroll refreshing={overview.isRefetching} onRefresh={() => void overview.refetch()}>
+      <ScopeBar />
       {overview.error ? <ErrorState error={overview.error} onRetry={overview.refetch} /> : null}
       {overview.data ? (
         <View style={styles.grid}>
@@ -47,6 +52,7 @@ function Surface({ project }: { project: Project }) {
       <Card title="Dimensions" padded>
         <Text variant="caption" tone="muted">
           Results from the latest scan of every target. Search each with the reNgine query language.
+          {scoped ? ' Lists below follow the scope; totals here cover the whole project.' : ''}
         </Text>
       </Card>
 

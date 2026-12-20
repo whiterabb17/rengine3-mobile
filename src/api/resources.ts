@@ -1,4 +1,11 @@
 import type {
+  ChangeRows,
+  ComparableRun,
+  ScanComparison,
+  BulkTriageBody,
+  BulkTriageResult,
+  FindingIntel,
+  IssuePage,
   AppNotification,
   DashboardActivity,
   DashboardOverview,
@@ -9,11 +16,14 @@ import type {
   NewFeed,
   NewUnseen,
   NotificationStats,
+  Organization,
   Page,
   Project,
   Scan,
   ScanActivity,
   ScanBatchCreate,
+  ScanCommand,
+  ScanCommandDetail,
   ScanEngine,
   ScanStats,
   ScanStatus,
@@ -22,12 +32,14 @@ import type {
   Service,
   SoftwareCve,
   SurfaceOverview,
+  Tag,
   Target,
   TargetCreate,
   TargetValidation,
   Vulnerability,
   WebAsset,
 } from '@/types/api';
+import { scopeParams, type TargetScope } from '@/store/useScopeStore';
 import { del, get, patch, post } from './client';
 import { toQuery } from './url';
 
@@ -38,11 +50,24 @@ export const projectsApi = {
 };
 
 export const dashboardApi = {
-  overview: (projectId: string, window: DashboardWindow) =>
-    get<DashboardOverview>(`/dashboard/overview${toQuery({ project_id: projectId, window })}`),
-  activity: (projectId: string, window: DashboardWindow) =>
-    get<DashboardActivity>(`/dashboard/activity${toQuery({ project_id: projectId, window })}`),
+  overview: (projectId: string, window: DashboardWindow, scope?: TargetScope) =>
+    get<DashboardOverview>(
+      `/dashboard/overview${toQuery({ project_id: projectId, window, ...scopeParams(scope) })}`,
+    ),
+  activity: (projectId: string, window: DashboardWindow, scope?: TargetScope) =>
+    get<DashboardActivity>(
+      `/dashboard/activity${toQuery({ project_id: projectId, window, ...scopeParams(scope) })}`,
+    ),
   readiness: () => get<DashboardReadiness>('/dashboard/readiness'),
+};
+
+export const organizationsApi = {
+  list: (projectSlug: string) =>
+    get<Organization[]>(`/organizations${toQuery({ project_slug: projectSlug })}`),
+};
+
+export const tagsApi = {
+  list: (projectSlug: string) => get<Tag[]>(`/tags${toQuery({ project_slug: projectSlug })}`),
 };
 
 export interface TargetListParams {
@@ -92,6 +117,14 @@ export const scansApi = {
     get<Scan>(`/scans/${id(scanId)}${toQuery({ project_id: projectId })}`),
   activities: (scanId: string, projectId: string) =>
     get<ScanActivity[]>(`/scans/${id(scanId)}/activities${toQuery({ project_id: projectId })}`),
+  commands: (scanId: string, projectId: string, activityId?: string) =>
+    get<ScanCommand[]>(
+      `/scans/${id(scanId)}/commands${toQuery({ project_id: projectId, activity_id: activityId })}`,
+    ),
+  command: (scanId: string, commandId: string, projectId: string) =>
+    get<ScanCommandDetail>(
+      `/scans/${id(scanId)}/commands/${id(commandId)}${toQuery({ project_id: projectId })}`,
+    ),
   launch: (projectId: string, body: ScanBatchCreate) =>
     post<Scan[]>(`/scans/batch${toQuery({ project_id: projectId })}`, body),
   cancel: (scanId: string, projectId: string) =>
@@ -111,15 +144,24 @@ export const surfaceApi = {
     get<SurfaceOverview>(`/surface/overview${toQuery({ project_id: projectId })}`),
 };
 
-/** Scope for result searches: a project, optionally one scan and one target. */
+/**
+ * Scope for result searches: a project, optionally one scan or one target. Without
+ * either, the project's scope bar (`filter`) narrows the targets.
+ */
 export interface ResultScope {
   projectId: string;
   scanId?: string;
   targetId?: string;
+  filter?: TargetScope;
 }
 
-const scopeQuery = ({ projectId, scanId, targetId }: ResultScope) =>
-  toQuery({ project_id: projectId, scan_id: scanId, target_id: targetId });
+export const scopeQuery = ({ projectId, scanId, targetId, filter }: ResultScope, extra = {}) =>
+  toQuery({
+    project_id: projectId,
+    scan_id: scanId,
+    ...(scanId ? {} : targetId ? { target_id: targetId } : scopeParams(filter)),
+    ...extra,
+  });
 
 export const PAGE_SIZE = 50;
 
@@ -170,6 +212,23 @@ export const resultsApi = {
     get<Vulnerability>(`/vulnerabilities/${id(vulnId)}${scopeQuery(scope)}`),
   triage: (scope: ResultScope, fingerprint: string, state: string) =>
     patch<unknown>(`/vulnerabilities/triage/${id(fingerprint)}${scopeQuery(scope)}`, { state }),
+  bulkTriage: (scope: ResultScope, body: BulkTriageBody) =>
+    post<BulkTriageResult>(`/vulnerabilities/triage/bulk${scopeQuery(scope)}`, body),
+  issues: (scope: ResultScope, body: Record<string, unknown>) =>
+    post<IssuePage>(`/vulnerabilities/search/issues${scopeQuery(scope)}`, body),
+};
+
+type ComparePair = Record<string, unknown>;
+
+export const compareApi = {
+  summary: (params: ComparePair) => get<ScanComparison>(`/scans/compare${toQuery(params)}`),
+  rows: (params: ComparePair) => get<ChangeRows>(`/scans/compare/rows${toQuery(params)}`),
+  comparable: (scanId: string, projectId: string) =>
+    get<ComparableRun[]>(`/scans/${id(scanId)}/comparable${toQuery({ project_id: projectId })}`),
+};
+
+export const intelApi = {
+  finding: (vulnId: string) => get<FindingIntel>(`/threat-intel/finding/${id(vulnId)}`),
 };
 
 export const notificationsApi = {

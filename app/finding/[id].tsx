@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { IntelTab, SameCheckTab } from '@/features/findings/FindingTabs';
 import { Copy, ExternalLink } from 'lucide-react-native';
 import { resultsApi, type ResultScope } from '@/api/resources';
 import { ProjectGate } from '@/components/ProjectGate';
@@ -47,6 +49,7 @@ function Finding({ project }: { project: Project }) {
   const c = useColors();
   const { id, scanId } = useLocalSearchParams<{ id: string; scanId?: string }>();
   const scope: ResultScope = { projectId: project.id, scanId };
+  const [tab, setTab] = useState<'evidence' | 'same_check' | 'intel'>('evidence');
   const canTriage = useFeature('triage');
   const queryClient = useQueryClient();
 
@@ -124,27 +127,39 @@ function Finding({ project }: { project: Project }) {
             </Card>
           ) : null}
 
-          {v.description ? (
+          <Tabs
+            items={[
+              { key: 'evidence', label: 'Evidence' },
+              { key: 'same_check', label: 'Same check' },
+              { key: 'intel', label: 'Intel' },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+          {tab === 'same_check' ? <SameCheckTab finding={v} scope={scope} /> : null}
+          {tab === 'intel' ? <IntelTab findingId={v.id} /> : null}
+
+          {tab === 'evidence' && v.description ? (
             <Card title="Description">
               <Text>{v.description}</Text>
             </Card>
           ) : null}
-          {v.impact ? (
+          {tab === 'evidence' && v.impact ? (
             <Card title="Impact">
               <Text>{v.impact}</Text>
             </Card>
           ) : null}
-          {v.remediation ? (
+          {tab === 'evidence' && v.remediation ? (
             <Card title="Remediation">
               <Text>{v.remediation}</Text>
             </Card>
           ) : null}
-          {v.extracted_results.length ? (
+          {tab === 'evidence' && v.extracted_results.length ? (
             <Card title="Extracted">
               <Code value={v.extracted_results.join('\n')} />
             </Card>
           ) : null}
-          {v.curl_command ? (
+          {tab === 'evidence' && v.curl_command ? (
             <Card
               title="Reproduce"
               action={
@@ -163,17 +178,17 @@ function Finding({ project }: { project: Project }) {
               <Code value={v.curl_command} />
             </Card>
           ) : null}
-          {v.request ? (
+          {tab === 'evidence' && v.request ? (
             <Card title="Request">
               <Code value={v.request} />
             </Card>
           ) : null}
-          {v.response ? (
+          {tab === 'evidence' && v.response ? (
             <Card title="Response">
               <Code value={v.response} />
             </Card>
           ) : null}
-          {v.references.filter((ref) => /^https?:\/\//i.test(ref)).length ? (
+          {tab === 'evidence' && v.references.filter((ref) => /^https?:\/\//i.test(ref)).length ? (
             <Card title="References">
               {v.references
                 .filter((ref) => /^https?:\/\//i.test(ref))

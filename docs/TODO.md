@@ -13,12 +13,12 @@ Items marked `[x]` are already shipped in the `v0.1.0` mobile baseline. Items ma
 ### 0.1 Access Control, Modes & Capabilities
 - [x] Per-user feature check helper (`hasFeature` / `useFeature`) reading `user.is_superuser` and `user.effective_features`
 - [x] Basic feature hiding on `scans`, `targets`, `triage`, `secrets`
-- [ ] **Full feature-gate coverage** across all 15 platform features:
+- [x] **Full feature-gate coverage** across all 15 platform features:
   - `scans`, `scan_setup`, `tripwires`, `targets`, `triage`, `delete`, `secrets`, `reporting`, `issues`, `burp`, `ai`, `toolbox`, `bounty_hub`, `remote_control`, `api_access`
-- [ ] **`GrantedControl` mobile pattern**: optionally render disabled controls with an explanation sheet/toast when a feature is not granted, matching web UX
-- [ ] **Feature-refused reconciliation**: on `403` feature-refusal responses, refresh `/auth/me` so revoked/granted features update live without re-login
-- [ ] **Project-lost reconciliation**: when an API call indicates the active project was deleted or access was revoked, re-fetch `/projects` and fall back cleanly
-- [ ] **Instance mode & capability store** (`GET /instance-settings` / `GET /about`):
+- [x] **`GrantedControl` mobile pattern**: optionally render disabled controls with an explanation sheet/toast when a feature is not granted, matching web UX
+- [x] **Feature-refused reconciliation**: on `403` feature-refusal responses, refresh `/auth/me` so revoked/granted features update live without re-login
+- [x] **Project-lost reconciliation**: when an API call indicates the active project was deleted or access was revoked, re-fetch `/projects` and fall back cleanly
+- [ ] **Instance mode & capability store** (`GET /instance-settings` / `GET /about`): _Shipped: the store (mode, capabilities, instance name). Remaining: mode-specific surfaces, which arrive with their screens._
   - Track `mode` (`bug_bounty` vs `corporate`), `capabilities` (e.g. `bounty_programs`), and custom `instance_name`
   - Show/hide mode-specific surfaces (Bounty Hub, Watches, Bounty Dashboard widgets in `bug_bounty` mode; Ownership, Domain Posture, Certs, Hygiene corporate widgets in `corporate` mode)
 
@@ -26,11 +26,11 @@ Items marked `[x]` are already shipped in the `v0.1.0` mobile baseline. Items ma
 - [x] Server switcher + per-server `SecureStore` session tokens + single-flight/cross-isolate refresh lock
 - [x] Project switcher (`GET /projects`) + per-server persisted active project
 - [x] Foreground SSE stream (`GET /events/stream?channels=broadcast,project:<id>`) + background notification polling
-- [ ] **Reusable Scope Bar component** (`targetIds[]`, `organizationId`, `tagId`) shared by Dashboard, Exposures, Ask, and Surface views
-- [ ] **Authenticated media loader & image viewer**:
+- [x] **Reusable Scope Bar component** (`targetIds[]`, `organizationId`, `tagId`) shared by Dashboard, Exposures, Ask, and Surface views
+- [x] **Authenticated media loader & image viewer**:
   - Load protected scan screenshots and report previews (`/api/v1/media/...`, `/reports/{id}/preview`) with `Authorization: Bearer <access>` headers
   - Pinch-to-zoom full-screen image modal + share/save sheet
-- [ ] **Authenticated file download & share helper** (`expo-file-system` + `expo-sharing`) for CSV/JSON/TXT/PDF/YAML exports and uploads (`expo-document-picker`)
+- [ ] **Authenticated file download & share helper** (`expo-file-system` + `expo-sharing`) for CSV/JSON/TXT/PDF/YAML exports and uploads (`expo-document-picker`) _Shipped: authenticated download and share. Remaining: uploads with `expo-document-picker`._
 - [ ] **Global Command & Search Sheet** (mobile equivalent of `Ctrl/⌘+K`):
   - Recent scans/targets visited and recent queries
   - Live target search (`GET /targets/search?target_value`) & target validation (`POST /targets/validate`)
@@ -81,7 +81,7 @@ Items marked `[x]` are already shipped in the `v0.1.0` mobile baseline. Items ma
 - [x] Window selector (`7d`, `14d`, `30d`)
 - [x] Readiness worker warning (`GET /dashboard/readiness`)
 - [x] Core stat cards, severity bar, surface totals, "Act on first" queue, recent activity (`GET /dashboard/overview`, `GET /dashboard/activity`)
-- [ ] **Dashboard Scope Bar**: filter entire dashboard by multi-target, organization, and tag
+- [x] **Dashboard Scope Bar**: filter entire dashboard by multi-target, organization, and tag
 - [ ] **Quick-action header toolbar**: Add target modal, Launch scan modal (pre-filled with scoped targets), and inline "Ask a question" bar (`GET /ask/estate/status` -> opens Ask with scope)
 - [ ] **First-run empty-project launcher**:
   - Readiness strip with **Nuclei template sync** trigger (`POST /vuln-templates/sync`)
@@ -95,7 +95,7 @@ Items marked `[x]` are already shipped in the `v0.1.0` mobile baseline. Items ma
   - **Exploitation widget**: Known Exploited (KEV), Public Exploit, Ransomware, EPSS Re-ranked tiles + EPSS moves chart (`GET /threat-intel/status`, `GET /threat-intel/changes`), each opening a **Threat-Intel Signal Sheet** (`GET /threat-intel/signal/{kind}`)
   - **Evidence widget** (proven findings & severity breakdown)
   - **Top Exposures widget** (`POST /interest/project`, top 6)
-  - **Geo distribution widget** (`GET /ips/facets` country links)
+  - [x] **Geo distribution widget** (`GET /ips/facets` country links)
 - [ ] **Mode-specific widgets**:
   - *Bug-bounty mode*: **Programs** (`GET /dashboard/programs`), **Watches**, **Connectors / Browsing**
   - *Corporate mode*: **Certificates**, **Hygiene** (`GET /subdomains/hygiene`), **Domain posture** (`GET /domain-posture/project`), **Ownership** (Takeover candidates, Spoofable domains, Expiring domains, Candidate targets with one-tap Add Target, Unmonitored targets with Schedule modal, Stale targets)
@@ -184,8 +184,8 @@ Items marked `[x]` are already shipped in the `v0.1.0` mobile baseline. Items ma
 
 ### 5.2 Scan Detail (`/scans/[id]`)
 - [x] Status header, Pause/Resume/Cancel, Summary counts, Stages list (`GET /scans/{id}/activities`), Live SSE events feed
-- [ ] **Header additions**: queue position, Source IP badge, editable Scan Tags, Compare button (`GET /scans/{id}/comparable`), Generate Report button, Rescan button, Export all dimensions (CSV bundle via `/exports`), Open target
-- [ ] **Stage Command Inspector**: tap any stage in Stages to inspect executed tool commands, exit codes, durations, and output (`GET /scans/{id}/commands?activity_id`, `GET /scans/{id}/commands/{cid}`)
+- [ ] **Header additions**: queue position, Source IP badge, editable Scan Tags, Compare button (`GET /scans/{id}/comparable`), Generate Report button, Rescan button, Export all dimensions (CSV bundle via `/exports`), Open target _Shipped: Compare and Export buttons. Remaining: queue position, Source IP badge, scan tags, Generate Report, Rescan, Open target._
+- [x] **Stage Command Inspector**: tap any stage in Stages to inspect executed tool commands, exit codes, durations, and output (`GET /scans/{id}/commands?activity_id`, `GET /scans/{id}/commands/{cid}`)
 - [ ] **Full Scan Detail Tabs**:
   - **Overview**: Hero, Attention, Posture (`GET /domain-posture`), Composition, Hosting (`GET /subdomains/hosting`), Hygiene (`GET /subdomains/hygiene`), Exposure (`GET /ports/exposure`, `/ports/origins`), Structure (`GET /endpoints/structure`), Vulnerabilities (`GET /vulnerabilities/overview`), Estate & Lookalike trays
   - **Exposures**: scan-scoped interesting assets (`POST /interest/scan/{id}`) with AI Judgement & Rule suggestions
@@ -195,15 +195,15 @@ Items marked `[x]` are already shipped in the `v0.1.0` mobile baseline. Items ma
   - **Notes** (`/notes?scan_id=`)
 
 ### 5.3 Compare Runs (`/scans/compare`)
-- [ ] **Baseline vs Current run selector** + Swap button (`GET /scans/compare?current&baseline`, `GET /scans/{id}/comparable`)
-- [ ] **Summary banner** (delta counts, elapsed time between runs, verdict)
-- [ ] **Ledger Mode**: dimension tabs (`All` + 7 dimensions), change-verb filter (`appeared`, `changed`, `disappeared`, `unconfirmed`, `unchanged`), paginated rows (`GET /scans/compare/rows`), and step-through **Change Detail Sheet**
-- [ ] **Diff Mode**: unified text diff viewer (`GET /scans/compare/diff`) with share/download
+- [ ] **Baseline vs Current run selector** + Swap button (`GET /scans/compare?current&baseline`, `GET /scans/{id}/comparable`) _Shipped: baseline picker with the server default. Remaining: Swap._
+- [x] **Summary banner** (delta counts, elapsed time between runs, verdict)
+- [ ] **Ledger Mode**: dimension tabs (`All` + 7 dimensions), change-verb filter (`appeared`, `changed`, `disappeared`, `unconfirmed`, `unchanged`), paginated rows (`GET /scans/compare/rows`), and step-through **Change Detail Sheet** _Shipped: dimension chips, verb tabs, paged rows, change sheet. Remaining: an `All` tab and step-through navigation._
+- [ ] **Diff Mode**: unified text diff viewer (`GET /scans/compare/diff`) with share/download _Shipped: share the unified diff as a file. Remaining: an in-app viewer._
 - [ ] **Rescan Changed Assets** action directly from comparison
 
 ### 5.4 Exports Manager (`/exports`)
-- [ ] Export creation sheet (CSV, JSON, TXT; optional request/response bodies on vulnerabilities) via `POST /exports`
-- [ ] Past exports drawer (`GET /exports`, `GET /exports/{id}`): status polling, Download & Share (`/exports/{id}/download`), Rerun (`POST /exports/{id}/rerun`), Delete (`DELETE /exports/{id}`)
+- [x] Export creation sheet (CSV, JSON, TXT; optional request/response bodies on vulnerabilities) via `POST /exports`
+- [x] Past exports drawer (`GET /exports`, `GET /exports/{id}`): status polling, Download & Share (`/exports/{id}/download`), Rerun (`POST /exports/{id}/rerun`), Delete (`DELETE /exports/{id}`)
 
 ---
 
@@ -212,9 +212,9 @@ Items marked `[x]` are already shipped in the `v0.1.0` mobile baseline. Items ma
 ### 6.1 Shared Result Explorer Capabilities (All 7 Dimensions)
 - [x] Surface overview (`GET /surface/overview`) + infinite-scroll search for all 7 dimensions + query string bar
 - [ ] **Query Bar Autocomplete & Syntax Help**: token suggestions, field/value completions (`GET /subdomains/tech`, facets), recent queries, and syntax reference sheet
-- [ ] **Facet & Signal Filter Sheet**: per-dimension facets, quick boolean signal chips, suggested filters, active filter pills
-- [ ] **Sort, Group-By & View Modes**: sort picker, server-side grouping (`.../search/groups`) with drill-down, coverage strip showing scans that skipped the dimension
-- [ ] **Selection & Bulk Actions**: multi-select rows, Copy (URLs/hosts/IPs/CVEs/template IDs), Hide (`-field:value`), Export selected, Delete results (`POST /surface/delete`, `delete` feature), Rescan matching/selected, Send to Proxy (`burp` feature), **Create Tripwire from Query** (`tripwires` feature)
+- [ ] **Facet & Signal Filter Sheet**: per-dimension facets, quick boolean signal chips, suggested filters, active filter pills _Shipped: per-dimension facets and active filter pills. Remaining: quick signal chips._
+- [ ] **Sort, Group-By & View Modes**: sort picker, server-side grouping (`.../search/groups`) with drill-down, coverage strip showing scans that skipped the dimension _Shipped: sort, server-side grouping with drill-down. Remaining: coverage strip._
+- [ ] **Selection & Bulk Actions**: multi-select rows, Copy (URLs/hosts/IPs/CVEs/template IDs), Hide (`-field:value`), Export selected, Delete results (`POST /surface/delete`, `delete` feature), Rescan matching/selected, Send to Proxy (`burp` feature), **Create Tripwire from Query** (`tripwires` feature) _Shipped: multi-select, Copy, Hide, Export selected, bulk triage on findings. Remaining: Delete, Rescan, Send to Proxy, Tripwire from query._
 - [ ] **Detail Sheet Navigation**: Previous/Next row stepping, attach/view **Notes**, and **Send to Proxy** confirmation
 
 ### 6.2 Dimension-Specific Views & Detail Sheets
@@ -229,8 +229,8 @@ Items marked `[x]` are already shipped in the `v0.1.0` mobile baseline. Items ma
     - [x] Overview facts, CVSS/EPSS/KEV, description/impact/remediation, extracted results, curl copy, request/response, references, single-finding triage
     - [ ] **Ask Tab**: per-finding conversational AI analyst (`GET/POST /ask/threads*`, `/ask/brief/*`) with starter prompts and trace peek
     - [ ] **Investigate Tab**: agentic verification brief & streamed investigation run (`GET /investigate/brief`, `POST /investigate/run`, approve/decline plans via `POST /investigate/approve` & `/decline`)
-    - [ ] **Evidence & Same-Check Tabs**: corroboration details and sibling affected hosts (`POST /vulnerabilities/search/issues`)
-    - [ ] **Intel Tab**: CVE/KEV/EPSS/exploit intelligence (`GET /threat-intel/finding/{vulnId}`)
+    - [x] **Evidence & Same-Check Tabs**: corroboration details and sibling affected hosts (`POST /vulnerabilities/search/issues`)
+    - [x] **Intel Tab**: CVE/KEV/EPSS/exploit intelligence (`GET /threat-intel/finding/{vulnId}`)
     - [ ] **Actions**: File Issue (`FileIssuesDialog`), Focused Rescan of this check, Send to Proxy, Show in Host Structure
 - [ ] **Endpoints** (`/endpoints/*`):
   - Views: **Per-Web-Asset Tree/Outline** (`POST /endpoints/tree`, `/tree/hosts`, `/tree/leaves`), **Across Web Assets**, and **Flat List**

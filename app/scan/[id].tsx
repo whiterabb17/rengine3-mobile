@@ -23,7 +23,16 @@ import { DIMENSION_SPECS, type Dimension } from '@/config/surface';
 import { useLiveStore } from '@/live/events';
 import { hasFeature, useFeature, useSessionStore } from '@/store/useSessionStore';
 import { useColors } from '@/theme/ThemeProvider';
-import { LIVE_SCAN_STATUSES, type Project, type Scan, type ScanEvent } from '@/types/api';
+import { BUNDLE } from '@/api/exports';
+import { CreateExportSheet } from '@/features/exports/CreateExportSheet';
+import { StageCommands } from '@/features/scans/StageCommands';
+import {
+  LIVE_SCAN_STATUSES,
+  type Project,
+  type Scan,
+  type ScanActivity,
+  type ScanEvent,
+} from '@/types/api';
 import { formatDateTime, formatDuration, timeAgo, titleCase } from '@/utils/format';
 import { scanTargetValue } from '@/utils/targets';
 
@@ -54,6 +63,9 @@ function ScanDetail({ project }: { project: Project }) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const queryClient = useQueryClient();
   const [view, setView] = useState<View_>('summary');
+  const [stage, setStage] = useState<ScanActivity | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const canReport = useFeature('reporting');
   const canScan = useFeature('scans');
   const user = useSessionStore((s) => s.user);
   const streaming = useLiveStore((s) => s.state === 'connected');
@@ -129,6 +141,21 @@ function ScanDetail({ project }: { project: Project }) {
               Started {formatDateTime(s.started_at ?? s.created_at)} · {formatDuration(s.duration_seconds)}
             </Text>
             {s.error ? <Text tone="destructive">{s.error}</Text> : null}
+            {s.status === 'completed' ? (
+              <View style={styles.actions}>
+                <Button
+                  title="Compare with earlier run"
+                  size="sm"
+                  variant="outline"
+                  onPress={() =>
+                    router.push({ pathname: '/scan/compare', params: { current: s.id, projectId: project.id } })
+                  }
+                />
+                {canReport ? (
+                  <Button title="Export" size="sm" variant="outline" onPress={() => setExporting(true)} />
+                ) : null}
+              </View>
+            ) : null}
             {canScan && LIVE_SCAN_STATUSES.includes(s.status) ? (
               <View style={styles.actions}>
                 {s.status === 'paused' ? (
@@ -215,6 +242,7 @@ function ScanDetail({ project }: { project: Project }) {
                       : formatDuration(a.duration_seconds))
                   }
                   meta={<ScanStatusBadge status={a.status} />}
+                  onPress={() => setStage(a)}
                 />
               ))
             ) : (
@@ -248,6 +276,22 @@ function ScanDetail({ project }: { project: Project }) {
               </Text>
             )
           ) : null}
+
+          <CreateExportSheet
+            visible={exporting}
+            onClose={() => setExporting(false)}
+            projectId={project.id}
+            dimension={BUNDLE}
+            subject="results of this scan"
+            scanId={s.id}
+          />
+
+          <StageCommands
+            scanId={s.id}
+            projectId={project.id}
+            activity={stage}
+            onClose={() => setStage(null)}
+          />
 
           <Text variant="caption" tone="muted">
             Updated {timeAgo(new Date(scan.dataUpdatedAt).toISOString())}

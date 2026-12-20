@@ -12,6 +12,9 @@ interface Props {
   leading?: ReactNode;
   trailing?: ReactNode;
   onPress?: () => void;
+  onLongPress?: () => void;
+  /** Multi-select highlight. */
+  selected?: boolean;
   mono?: boolean;
   chevron?: boolean;
 }
@@ -23,18 +26,26 @@ export function ListRow({
   leading,
   trailing,
   onPress,
+  onLongPress,
+  selected,
   mono,
   chevron = !!onPress,
 }: Props) {
   const c = useColors();
   return (
     <Pressable
-      disabled={!onPress}
+      disabled={!onPress && !onLongPress}
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={300}
       accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityState={selected === undefined ? undefined : { selected }}
       style={({ pressed }) => [
         styles.row,
-        { backgroundColor: pressed ? c.accent : c.card, borderColor: c.border },
+        {
+          backgroundColor: selected ? c.primary + '14' : pressed ? c.accent : c.card,
+          borderColor: selected ? c.primary : c.border,
+        },
       ]}
     >
       {leading}

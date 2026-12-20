@@ -19,11 +19,19 @@ export const VULN_STATE_LABELS: Record<string, string> = {
   accepted: 'Risk accepted',
 };
 
+/** Explorer wiring every row accepts: open its detail, start or toggle selection. */
+export interface RowProps<T> {
+  item: T;
+  onPress?: () => void;
+  onLongPress?: () => void;
+  selected?: boolean;
+}
+
 function Meta({ children }: { children: React.ReactNode }) {
   return <View style={styles.meta}>{children}</View>;
 }
 
-function statusTone(code: number | null) {
+export function statusTone(code: number | null | undefined) {
   if (!code) return 'outline' as const;
   if (code < 300) return 'success' as const;
   if (code < 400) return 'info' as const;
@@ -31,11 +39,14 @@ function statusTone(code: number | null) {
   return 'destructive' as const;
 }
 
-export function WebAssetRow({ item }: { item: WebAsset }) {
+export function WebAssetRow({ item, onPress, onLongPress, selected }: RowProps<WebAsset>) {
   return (
     <ListRow
       mono
-      chevron={false}
+      chevron={!!onPress}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      selected={selected}
       title={item.name}
       subtitle={item.page_title ?? item.http_url ?? item.resolved_ips.join(', ')}
       meta={
@@ -56,17 +67,26 @@ export function WebAssetRow({ item }: { item: WebAsset }) {
   );
 }
 
+export function openFinding(item: Pick<Vulnerability, 'id' | 'scan_id'>, projectId?: string) {
+  router.push({
+    pathname: '/finding/[id]',
+    params: { id: item.id, scanId: item.scan_id, projectId },
+  });
+}
+
 export function VulnerabilityRow({
   item,
   projectId,
-}: {
-  item: Vulnerability;
-  projectId?: string;
-}) {
+  onPress,
+  onLongPress,
+  selected,
+}: RowProps<Vulnerability> & { projectId?: string }) {
   return (
     <ListRow
       title={item.template_name}
       subtitle={item.host ?? item.url ?? item.target_value ?? item.matched_at}
+      selected={selected}
+      onLongPress={onLongPress}
       meta={
         <Meta>
           <SeverityBadge severity={item.severity} />
@@ -80,21 +100,19 @@ export function VulnerabilityRow({
           ))}
         </Meta>
       }
-      onPress={() =>
-        router.push({
-          pathname: '/finding/[id]',
-          params: { id: item.id, scanId: item.scan_id, projectId },
-        })
-      }
+      onPress={onPress ?? (() => openFinding(item, projectId))}
     />
   );
 }
 
-export function EndpointRowView({ item }: { item: EndpointRow }) {
+export function EndpointRowView({ item, onPress, onLongPress, selected }: RowProps<EndpointRow>) {
   return (
     <ListRow
       mono
-      chevron={false}
+      chevron={!!onPress}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      selected={selected}
       title={item.path || '/'}
       subtitle={item.host}
       meta={
@@ -113,11 +131,14 @@ export function EndpointRowView({ item }: { item: EndpointRow }) {
   );
 }
 
-export function ServiceRow({ item }: { item: Service }) {
+export function ServiceRow({ item, onPress, onLongPress, selected }: RowProps<Service>) {
   return (
     <ListRow
       mono
-      chevron={false}
+      chevron={!!onPress}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      selected={selected}
       title={`${item.ip}:${item.port}/${item.protocol}`}
       subtitle={[item.service_name ?? item.description, item.product, item.version].filter(Boolean).join(' ')}
       meta={
@@ -137,11 +158,14 @@ export function ServiceRow({ item }: { item: Service }) {
   );
 }
 
-export function IpRow({ item }: { item: IpGroup }) {
+export function IpRow({ item, onPress, onLongPress, selected }: RowProps<IpGroup>) {
   return (
     <ListRow
       mono
-      chevron={false}
+      chevron={!!onPress}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      selected={selected}
       title={item.ip}
       subtitle={[item.asn ? `AS${item.asn}` : null, item.asn_org, item.country].filter(Boolean).join(' · ')}
       meta={
@@ -156,10 +180,13 @@ export function IpRow({ item }: { item: IpGroup }) {
   );
 }
 
-export function SoftwareRow({ item }: { item: SoftwareCve }) {
+export function SoftwareRow({ item, onPress, onLongPress, selected }: RowProps<SoftwareCve>) {
   return (
     <ListRow
-      chevron={false}
+      chevron={!!onPress}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      selected={selected}
       title={`${item.cve} · ${item.product} ${item.version}`}
       subtitle={item.host ?? item.url ?? item.target_value}
       meta={
@@ -178,10 +205,13 @@ export function SoftwareRow({ item }: { item: SoftwareCve }) {
   );
 }
 
-export function SecretRow({ item }: { item: Secret }) {
+export function SecretRow({ item, onPress, onLongPress, selected }: RowProps<Secret>) {
   return (
     <ListRow
-      chevron={false}
+      chevron={!!onPress}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      selected={selected}
       title={item.kind_label}
       subtitle={item.url || item.host}
       meta={

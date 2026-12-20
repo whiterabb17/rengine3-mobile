@@ -6,6 +6,7 @@ import {
   type InternalAxiosRequestConfig,
 } from 'axios';
 import { coordinateRefresh, REFRESH_TIMEOUT_MS } from '@/auth/tokenStore';
+import { isFeatureRefusal, isProjectLost } from '@/config/features';
 import { activeServer } from '@/store/useServerStore';
 import { useSessionStore } from '@/store/useSessionStore';
 import { ACCESS_COOKIE, REFRESH_COOKIE, clearNativeCookies, extractTokens } from './cookies';
@@ -70,9 +71,34 @@ api.interceptors.response.use(
         result === 'expired' ? 401 : 0,
       );
     }
-    throw toApiError(error);
+    const apiError = toApiError(error);
+    announce(apiError);
+    throw apiError;
   },
 );
+
+const featureRefusedListeners = new Set<(message: string) => void>();
+const projectLostListeners = new Set<() => void>();
+
+/** A 403 from a feature gate means grants changed since `/auth/me` was read. */
+export function onFeatureRefused(listener: (message: string) => void): () => void {
+  featureRefusedListeners.add(listener);
+  return () => featureRefusedListeners.delete(listener);
+}
+
+/** The active project was deleted or the account was removed from it. */
+export function onProjectLost(listener: () => void): () => void {
+  projectLostListeners.add(listener);
+  return () => projectLostListeners.delete(listener);
+}
+
+function announce(error: ApiError) {
+  if (isFeatureRefusal(error.status, error.message)) {
+    for (const listener of featureRefusedListeners) listener(error.message);
+  } else if (isProjectLost(error.status, error.message)) {
+    for (const listener of projectLostListeners) listener();
+  }
+}
 
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;

@@ -5,7 +5,7 @@ import {
   type AxiosRequestConfig,
   type InternalAxiosRequestConfig,
 } from 'axios';
-import { loadTokens } from '@/auth/tokenStore';
+import { coordinateRefresh, REFRESH_TIMEOUT_MS } from '@/auth/tokenStore';
 import { activeServer } from '@/store/useServerStore';
 import { useSessionStore } from '@/store/useSessionStore';
 import { ACCESS_COOKIE, REFRESH_COOKIE, clearNativeCookies, extractTokens } from './cookies';
@@ -35,6 +35,9 @@ interface RetryConfig extends InternalAxiosRequestConfig {
 
 const pathOf = (url: string | undefined) => (url ?? '').split('?')[0];
 
+const bearerFrom = (auth: unknown): string | undefined =>
+  typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : undefined;
+
 export const api = create({ timeout: REQUEST_TIMEOUT_MS, withCredentials: false });
 
 api.interceptors.request.use((config) => {
@@ -55,7 +58,7 @@ api.interceptors.response.use(
     const config = error.config as RetryConfig | undefined;
     const status = error.response?.status ?? 0;
     if (status === 401 && config && !config._retried && !NO_REFRESH.includes(pathOf(config.url))) {
-      const result = await refreshSession();
+      const result = await refreshSession(bearerFrom(config.headers?.Authorization));
       if (result === 'ok') {
         config._retried = true;
         const tokens = useSessionStore.getState().tokens;
@@ -109,55 +112,44 @@ export function extractErrorMessage(detail: unknown, status: number): string {
   return `Request failed with status ${status}`;
 }
 
-let refreshing: Promise<RefreshResult> | null = null;
-
 /**
- * Rotates the session once for every caller waiting on it. The server revokes every token a
- * user holds when a rotated refresh token is replayed outside its short grace window, so two
- * parallel refreshes would sign the user out everywhere.
+ * Rotates the session once across foreground requests, the live stream and background polling.
+ * Passing `staleAccess` avoids rotating again if another caller already replaced that token.
  */
-export function refreshSession(): Promise<RefreshResult> {
-  if (!refreshing) {
-    refreshing = performRefresh().finally(() => {
-      refreshing = null;
-    });
-  }
-  return refreshing;
-}
-
-async function performRefresh(): Promise<RefreshResult> {
+export async function refreshSession(staleAccess?: string): Promise<RefreshResult> {
   const session = useSessionStore.getState();
   const server = activeServer();
-  if (!session.tokens || !server) return 'expired';
-  // The background task may have rotated the pair already; replaying the old refresh token
-  // would look like theft to the server.
-  const stored = await loadTokens(server.id);
-  if (stored && stored.access !== session.tokens.access) {
-    useSessionStore.setState({ tokens: stored });
-    return 'ok';
-  }
+  if (!session.tokens || !session.serverId || !server) return 'expired';
   const base = apiBase(server.url);
-  try {
-    const response = await api.post('/auth/refresh', null, {
-      baseURL: base,
-      headers: { Cookie: `${REFRESH_COOKIE}=${session.tokens.refresh}` },
-    });
-    const rotated = await extractTokens(response.headers as Record<string, unknown>, base);
-    await clearNativeCookies();
-    if (!rotated.access) return 'error';
-    await useSessionStore.getState().setTokens({
-      access: rotated.access,
-      refresh: rotated.refresh ?? session.tokens.refresh,
-    });
-    return 'ok';
-  } catch (e) {
-    const status = e instanceof ApiError ? e.status : 0;
-    if (status === 401 || status === 403) {
-      await useSessionStore.getState().end(true);
-      return 'expired';
-    }
-    return 'error';
-  }
+
+  const outcome = await coordinateRefresh(
+    session.serverId,
+    staleAccess ?? session.tokens.access,
+    async (current) => {
+      try {
+        const response = await api.post('/auth/refresh', null, {
+          baseURL: base,
+          timeout: REFRESH_TIMEOUT_MS,
+          headers: { Cookie: `${REFRESH_COOKIE}=${current.refresh}` },
+        });
+        const rotated = await extractTokens(response.headers as Record<string, unknown>, base);
+        await clearNativeCookies();
+        if (!rotated.access) return { status: 'error' };
+        return {
+          status: 'ok',
+          tokens: {
+            access: rotated.access,
+            refresh: rotated.refresh ?? current.refresh,
+          },
+        };
+      } catch (e) {
+        const status = e instanceof ApiError ? e.status : 0;
+        if (status === 401 || status === 403) return { status: 'expired' };
+        return { status: 'error' };
+      }
+    },
+  );
+  return outcome.status;
 }
 
 /** The cookie header that carries both tokens, for endpoints that only read cookies. */

@@ -15,7 +15,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { restoreSession } from '@/api/auth';
+import { restoreSession, switchServer } from '@/api/auth';
 import { ApiError } from '@/api/client';
 import { loadTokens } from '@/auth/tokenStore';
 import { ToastHost } from '@/components/ui';
@@ -149,7 +149,10 @@ function useScopeReset() {
     if (before.serverId !== serverId) {
       client.clear();
     } else if (before.projectId && before.projectId !== projectId) {
-      client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'projects' });
+      client.removeQueries({
+        predicate: (q) => q.queryKey[0] !== 'projects',
+        type: 'inactive',
+      });
     }
     previous.current = { serverId, projectId };
   }, [client, serverId, projectId]);
@@ -158,20 +161,46 @@ function useScopeReset() {
 function useNotificationSetup(signedIn: boolean) {
   const enabled = useSettingsStore((s) => s.notificationsEnabled);
   const minutes = useSettingsStore((s) => s.pollMinutes);
+  const coldHandled = useRef(false);
 
   useEffect(() => {
     configureNotifications();
-    const follow = (response: Notifications.NotificationResponse | null) => {
-      const url = response?.notification.request.content.data?.url;
-      if (typeof url === 'string') router.push(url as never);
-    };
-    void Notifications.getLastNotificationResponseAsync().then((response) => {
-      follow(response);
-      void Notifications.clearLastNotificationResponseAsync();
-    });
-    const sub = Notifications.addNotificationResponseReceivedListener(follow);
-    return () => sub.remove();
   }, []);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    // Project selection is handled by ProjectGate / NotificationsScreen after validating the
+    // project against the server's loaded project list, so we never write an unchecked id.
+    const follow = async (response: Notifications.NotificationResponse | null) => {
+      const data = response?.notification.request.content.data;
+      const url = typeof data?.url === 'string' ? data.url : null;
+      if (!url) return;
+      const notifServerId =
+        typeof data?.serverId === 'string' && data.serverId ? data.serverId : null;
+      const currentServerId = useSessionStore.getState().serverId;
+      if (notifServerId && notifServerId !== currentServerId) {
+        const exists = useServerStore.getState().servers.some((s) => s.id === notifServerId);
+        if (!exists || !(await loadTokens(notifServerId))) return;
+        if (!(await switchServer(notifServerId))) {
+          if (currentServerId) await switchServer(currentServerId);
+          return;
+        }
+      }
+      router.push(url as never);
+    };
+    if (!coldHandled.current) {
+      coldHandled.current = true;
+      void Notifications.getLastNotificationResponseAsync().then((response) => {
+        if (!response) return;
+        void Notifications.clearLastNotificationResponseAsync();
+        void follow(response);
+      });
+    }
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      void follow(response);
+    });
+    return () => sub.remove();
+  }, [signedIn]);
 
   useEffect(() => {
     if (!signedIn || !enabled) {

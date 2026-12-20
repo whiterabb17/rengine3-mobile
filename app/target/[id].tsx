@@ -16,7 +16,7 @@ import {
   Text,
 } from '@/components/ui';
 import { DIMENSIONS, DIMENSION_SPECS } from '@/config/surface';
-import { useFeature } from '@/store/useSessionStore';
+import { hasFeature, useFeature, useSessionStore } from '@/store/useSessionStore';
 import { useColors } from '@/theme/ThemeProvider';
 import type { Project } from '@/types/api';
 import { formatDateTime, formatDuration, timeAgo } from '@/utils/format';
@@ -30,6 +30,11 @@ function TargetDetail({ project }: { project: Project }) {
   const c = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const canScan = useFeature('scans');
+  const user = useSessionStore((s) => s.user);
+  const visibleDimensions = DIMENSIONS.filter((d) => {
+    const feature = DIMENSION_SPECS[d].feature;
+    return !feature || hasFeature(user, feature);
+  });
 
   const target = useQuery({ queryKey: ['target', id], queryFn: () => targetsApi.get(id) });
   const scans = useQuery({
@@ -73,14 +78,16 @@ function TargetDetail({ project }: { project: Project }) {
               <Button
                 title="Start a scan"
                 icon={<Play size={16} color={c.primaryForeground} />}
-                onPress={() => router.push({ pathname: '/scan/new', params: { targetId: t.id } })}
+                onPress={() =>
+                  router.push({ pathname: '/scan/new', params: { targetId: t.id, projectId: project.id } })
+                }
               />
             ) : null}
           </Card>
 
           <Card title="Results">
             <View style={styles.dims}>
-              {DIMENSIONS.map((d) => {
+              {visibleDimensions.map((d) => {
                 const spec = DIMENSION_SPECS[d];
                 const Icon = spec.icon;
                 return (
@@ -91,7 +98,10 @@ function TargetDetail({ project }: { project: Project }) {
                     title={spec.label}
                     icon={<Icon size={14} color={c.foreground} />}
                     onPress={() =>
-                      router.push({ pathname: '/surface/[dimension]', params: { dimension: d, targetId: t.id } })
+                      router.push({
+                        pathname: '/surface/[dimension]',
+                        params: { dimension: d, targetId: t.id, projectId: project.id },
+                      })
                     }
                   />
                 );
@@ -111,7 +121,9 @@ function TargetDetail({ project }: { project: Project }) {
             title={s.engine_name}
             subtitle={`${timeAgo(s.started_at ?? s.created_at)} · ${formatDuration(s.duration_seconds)}`}
             meta={<ScanStatusBadge status={s.status} />}
-            onPress={() => router.push(`/scan/${s.id}`)}
+            onPress={() =>
+              router.push({ pathname: '/scan/[id]', params: { id: s.id, projectId: project.id } })
+            }
           />
         ))
       ) : (

@@ -1,11 +1,13 @@
+import { useIsFocused } from '@react-navigation/native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Stack, router, type Href } from 'expo-router';
+import { Stack, router, useLocalSearchParams, type Href } from 'expo-router';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { CheckCheck, Trash2 } from 'lucide-react-native';
 import { notificationsApi } from '@/api/resources';
 import { PagedList } from '@/components/PagedList';
 import { Badge, Button, ListRow, Screen, Text, toast } from '@/components/ui';
-import { useCurrentProject } from '@/hooks/useProject';
+import { useProjects } from '@/hooks/useProject';
 import { usePagedQuery } from '@/hooks/usePagedQuery';
 import { routeFor } from '@/notifications/local';
 import { useColors } from '@/theme/ThemeProvider';
@@ -30,8 +32,25 @@ function tone(severity: string) {
 
 export default function NotificationsScreen() {
   const c = useColors();
-  const project = useCurrentProject();
-  const projectId = project?.id;
+  const isFocused = useIsFocused();
+  const { projectId: routeProjectId } = useLocalSearchParams<{ projectId?: string }>();
+  const { projects, project, choose } = useProjects();
+  const syncedRef = useRef<string | null>(null);
+
+  const requested = routeProjectId ? (projects.find((p) => p.id === routeProjectId) ?? null) : null;
+
+  useEffect(() => {
+    if (!isFocused) {
+      syncedRef.current = null;
+      return;
+    }
+    if (!requested || requested.is_active === false) return;
+    if (syncedRef.current === requested.id) return;
+    syncedRef.current = requested.id;
+    choose(requested.id);
+  }, [isFocused, requested, choose]);
+
+  const projectId = (requested ?? project)?.id;
   const queryClient = useQueryClient();
   const list = usePagedQuery<AppNotification>(['notifications', 'list', projectId], (page) =>
     notificationsApi.list(page, projectId),
@@ -59,7 +78,12 @@ export default function NotificationsScreen() {
   const open = (n: AppNotification) => {
     if (!n.is_read) markRead.mutate(n.id);
     const href = routeFor(n);
-    if (href !== '/notifications') router.push(href as Href);
+    if (!href.startsWith('/notifications')) {
+      router.push(href as Href);
+      return;
+    }
+    const target = n.project_id ? projects.find((p) => p.id === n.project_id) : null;
+    if (target && target.is_active !== false) choose(target.id);
   };
 
   return (

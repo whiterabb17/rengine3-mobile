@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { SessionTokens } from '@/api/cookies';
-import { clearTokens, saveTokens } from '@/auth/tokenStore';
+import { clearTokens, saveTokens, subscribeTokenRefresh } from '@/auth/tokenStore';
 import type { About, User } from '@/types/api';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'signedIn';
@@ -38,10 +38,29 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setAbout: (about) => set({ about }),
   end: async (forget = true) => {
     const { serverId } = get();
-    if (serverId && forget) await clearTokens(serverId);
     set({ status: 'signedOut', tokens: null, user: null, about: null, serverId: forget ? null : serverId });
+    if (serverId && forget) await clearTokens(serverId);
   },
 }));
+
+// Keep the foreground store aligned when a background refresh rotates or clears the active tokens.
+subscribeTokenRefresh((serverId, tokens) => {
+  const state = useSessionStore.getState();
+  if (state.serverId !== serverId || state.status !== 'signedIn') return;
+  if (tokens) {
+    if (state.tokens?.access !== tokens.access || state.tokens?.refresh !== tokens.refresh) {
+      useSessionStore.setState({ tokens });
+    }
+  } else {
+    useSessionStore.setState({
+      status: 'signedOut',
+      tokens: null,
+      user: null,
+      about: null,
+      serverId: null,
+    });
+  }
+});
 
 export function hasFeature(user: User | null, feature: string): boolean {
   if (!user) return false;

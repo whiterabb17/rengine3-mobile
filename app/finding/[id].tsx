@@ -51,14 +51,14 @@ function Finding({ project }: { project: Project }) {
   const queryClient = useQueryClient();
 
   const finding = useQuery({
-    queryKey: ['finding', id, scanId],
+    queryKey: ['finding', project.id, id, scanId],
     queryFn: () => resultsApi.vulnerability(scope, id),
   });
 
   const triage = useMutation({
     mutationFn: (state: string) => resultsApi.triage(scope, finding.data!.fingerprint, state),
     onSuccess: (_r, state) => {
-      queryClient.setQueryData<Vulnerability>(['finding', id, scanId], (old) =>
+      queryClient.setQueryData<Vulnerability>(['finding', project.id, id, scanId], (old) =>
         old ? { ...old, state } : old,
       );
       void queryClient.invalidateQueries({ queryKey: ['results', 'vulnerabilities'] });
@@ -105,7 +105,9 @@ function Finding({ project }: { project: Project }) {
               title="Open scan"
               variant="outline"
               size="sm"
-              onPress={() => router.push(`/scan/${v.scan_id}`)}
+              onPress={() =>
+                router.push({ pathname: '/scan/[id]', params: { id: v.scan_id, projectId: project.id } })
+              }
             />
           </Card>
 
@@ -171,19 +173,22 @@ function Finding({ project }: { project: Project }) {
               <Code value={v.response} />
             </Card>
           ) : null}
-          {v.references.length ? (
+          {v.references.filter((ref) => /^https?:\/\//i.test(ref)).length ? (
             <Card title="References">
-              {v.references.slice(0, 10).map((ref) => (
-                <Button
-                  key={ref}
-                  title={ref.replace(/^https?:\/\//, '')}
-                  variant="ghost"
-                  size="sm"
-                  style={styles.link}
-                  icon={<ExternalLink size={14} color={c.primary} />}
-                  onPress={() => void Linking.openURL(ref)}
-                />
-              ))}
+              {v.references
+                .filter((ref) => /^https?:\/\//i.test(ref))
+                .slice(0, 10)
+                .map((ref) => (
+                  <Button
+                    key={ref}
+                    title={ref.replace(/^https?:\/\//, '')}
+                    variant="ghost"
+                    size="sm"
+                    style={styles.link}
+                    icon={<ExternalLink size={14} color={c.primary} />}
+                    onPress={() => void Linking.openURL(ref)}
+                  />
+                ))}
             </Card>
           ) : null}
         </>

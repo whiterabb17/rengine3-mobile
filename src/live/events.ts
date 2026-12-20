@@ -45,6 +45,7 @@ export function backoffDelay(attempt: number, random = Math.random): number {
 
 class LiveClient {
   private source: EventSource<CustomEvents> | null = null;
+  private activeToken: string | null = null;
   private channels: string[] = [];
   private listeners = new Set<Listener>();
   private attempts = 0;
@@ -82,6 +83,7 @@ class LiveClient {
       return;
     }
     this.setState(this.attempts ? 'reconnecting' : 'connecting');
+    this.activeToken = tokens.access;
     const url = `${apiBase(server.url)}/events/stream?channels=${encodeURIComponent(this.channels.join(','))}`;
     const es = new EventSource<CustomEvents>(url, {
       headers: { Authorization: `Bearer ${tokens.access}` },
@@ -115,8 +117,9 @@ class LiveClient {
   }
 
   private async reauthenticate(): Promise<void> {
+    const stale = this.activeToken ?? undefined;
     this.close();
-    const result = await refreshSession();
+    const result = await refreshSession(stale);
     if (result === 'expired') {
       this.disconnect();
       return;
@@ -148,6 +151,7 @@ class LiveClient {
       this.source.close();
       this.source = null;
     }
+    this.activeToken = null;
   }
 
   private clearTimers(): void {

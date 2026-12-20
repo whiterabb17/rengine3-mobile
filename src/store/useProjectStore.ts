@@ -19,7 +19,11 @@ export const useProjectStore = create<ProjectState>()(
       selected: {},
       setProjects: (projects) => set({ projects }),
       select: (serverId, projectId) =>
-        set((s) => ({ selected: { ...s.selected, [serverId]: projectId } })),
+        set((s) =>
+          s.selected[serverId] === projectId
+            ? s
+            : { selected: { ...s.selected, [serverId]: projectId } },
+        ),
       forgetServer: (serverId) =>
         set((s) => {
           const { [serverId]: _dropped, ...rest } = s.selected;

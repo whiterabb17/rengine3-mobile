@@ -21,7 +21,7 @@ import {
 } from '@/components/ui';
 import { DIMENSION_SPECS, type Dimension } from '@/config/surface';
 import { useLiveStore } from '@/live/events';
-import { useFeature } from '@/store/useSessionStore';
+import { hasFeature, useFeature, useSessionStore } from '@/store/useSessionStore';
 import { useColors } from '@/theme/ThemeProvider';
 import { LIVE_SCAN_STATUSES, type Project, type Scan, type ScanEvent } from '@/types/api';
 import { formatDateTime, formatDuration, timeAgo, titleCase } from '@/utils/format';
@@ -55,18 +55,23 @@ function ScanDetail({ project }: { project: Project }) {
   const queryClient = useQueryClient();
   const [view, setView] = useState<View_>('summary');
   const canScan = useFeature('scans');
+  const user = useSessionStore((s) => s.user);
   const streaming = useLiveStore((s) => s.state === 'connected');
   const events = useLiveStore((s) => s.scanEvents[id] ?? NO_EVENTS);
+  const visibleCounts = COUNTS.filter(({ dimension }) => {
+    const feature = DIMENSION_SPECS[dimension].feature;
+    return !feature || hasFeature(user, feature);
+  });
 
   const scan = useQuery({
-    queryKey: ['scan', id],
+    queryKey: ['scan', id, project.id],
     queryFn: () => scansApi.get(id, project.id),
     // Without the event stream, poll while the scan is still moving.
     refetchInterval: (q) =>
       !streaming && q.state.data && LIVE_SCAN_STATUSES.includes(q.state.data.status) ? 10_000 : false,
   });
   const activities = useQuery({
-    queryKey: ['scan-activities', id],
+    queryKey: ['scan-activities', id, project.id],
     queryFn: () => scansApi.activities(id, project.id),
     refetchInterval: () =>
       !streaming && scan.data && LIVE_SCAN_STATUSES.includes(scan.data.status) ? 10_000 : false,
@@ -75,7 +80,7 @@ function ScanDetail({ project }: { project: Project }) {
   const control = useMutation({
     mutationFn: (action: 'pause' | 'resume' | 'cancel') => scansApi[action](id, project.id),
     onSuccess: (updated) => {
-      queryClient.setQueryData(['scan', id], updated);
+      queryClient.setQueryData(['scan', id, project.id], updated);
       void queryClient.invalidateQueries({ queryKey: ['scans'] });
       toast.success(`Scan ${updated.status}`);
     },
@@ -160,7 +165,7 @@ function ScanDetail({ project }: { project: Project }) {
 
           {view === 'summary' ? (
             <View style={styles.grid}>
-              {COUNTS.map(({ key, dimension }) => (
+              {visibleCounts.map(({ key, dimension }) => (
                 <StatCard
                   key={key}
                   label={DIMENSION_SPECS[dimension].label}
@@ -168,7 +173,7 @@ function ScanDetail({ project }: { project: Project }) {
                   onPress={() =>
                     router.push({
                       pathname: '/surface/[dimension]',
-                      params: { dimension, scanId: s.id },
+                      params: { dimension, scanId: s.id, projectId: project.id },
                     })
                   }
                 />
@@ -182,7 +187,12 @@ function ScanDetail({ project }: { project: Project }) {
                   onPress={() =>
                     router.push({
                       pathname: '/surface/[dimension]',
-                      params: { dimension: 'vulnerabilities', scanId: s.id, q: 'severity:critical or severity:high' },
+                      params: {
+                        dimension: 'vulnerabilities',
+                        scanId: s.id,
+                        projectId: project.id,
+                        q: 'severity:critical or severity:high',
+                      },
                     })
                   }
                 />

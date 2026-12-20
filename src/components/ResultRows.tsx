@@ -56,7 +56,13 @@ export function WebAssetRow({ item }: { item: WebAsset }) {
   );
 }
 
-export function VulnerabilityRow({ item }: { item: Vulnerability }) {
+export function VulnerabilityRow({
+  item,
+  projectId,
+}: {
+  item: Vulnerability;
+  projectId?: string;
+}) {
   return (
     <ListRow
       title={item.template_name}
@@ -75,7 +81,10 @@ export function VulnerabilityRow({ item }: { item: Vulnerability }) {
         </Meta>
       }
       onPress={() =>
-        router.push({ pathname: '/finding/[id]', params: { id: item.id, scanId: item.scan_id } })
+        router.push({
+          pathname: '/finding/[id]',
+          params: { id: item.id, scanId: item.scan_id, projectId },
+        })
       }
     />
   );

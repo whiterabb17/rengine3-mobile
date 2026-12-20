@@ -78,6 +78,18 @@ describe('routeFor', () => {
     expect(routeFor({ notification_metadata: { target_id: 't' } })).toBe('/target/t');
     expect(routeFor({ notification_metadata: {} })).toBe('/notifications');
   });
+
+  it('carries the notification project id so detail screens scope to the right project', () => {
+    expect(
+      routeFor({ project_id: 'p2', notification_metadata: { scan_id: 's1' } }),
+    ).toBe('/scan/s1?projectId=p2');
+    expect(
+      routeFor({ project_id: 'p2', notification_metadata: { target_id: 't1' } }),
+    ).toBe('/target/t1?projectId=p2');
+    expect(
+      routeFor({ project_id: 'p2', notification_metadata: {} }),
+    ).toBe('/notifications?projectId=p2');
+  });
 });
 
 describe('severityOf', () => {

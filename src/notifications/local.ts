@@ -33,18 +33,28 @@ export async function ensurePermission(): Promise<boolean> {
   return asked.granted;
 }
 
-/** Where a tap on a notification should land. */
-export function routeFor(n: Pick<AppNotification, 'notification_metadata'>): string {
+/** Where a tap on a notification should land, preserving its project scope. */
+export function routeFor(
+  n: Pick<AppNotification, 'notification_metadata'> & { project_id?: string | null },
+): string {
   const meta = n.notification_metadata ?? {};
-  if (meta.scan_id) return `/scan/${meta.scan_id}`;
-  if (meta.target_id) return `/target/${meta.target_id}`;
-  return '/notifications';
+  const query = n.project_id ? `?projectId=${encodeURIComponent(n.project_id)}` : '';
+  if (meta.scan_id) return `/scan/${encodeURIComponent(meta.scan_id)}${query}`;
+  if (meta.target_id) return `/target/${encodeURIComponent(meta.target_id)}${query}`;
+  return `/notifications${query}`;
 }
 
-export async function announce(items: AppNotification[]): Promise<void> {
+export async function announce(
+  items: AppNotification[],
+  serverId?: string | null,
+): Promise<void> {
   for (const n of items.slice(0, 5)) {
     await Notifications.scheduleNotificationAsync({
-      content: { title: n.title, body: n.message, data: { url: routeFor(n) } },
+      content: {
+        title: n.title,
+        body: n.message,
+        data: { url: routeFor(n), serverId: serverId ?? null },
+      },
       trigger: null,
     });
   }
@@ -53,7 +63,7 @@ export async function announce(items: AppNotification[]): Promise<void> {
       content: {
         title: 'reNgine',
         body: `${items.length - 5} more notifications`,
-        data: { url: '/notifications' },
+        data: { url: '/notifications', serverId: serverId ?? null },
       },
       trigger: null,
     });

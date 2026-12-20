@@ -1,15 +1,15 @@
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { announce } from './local';
-import { pollNewNotifications } from './poll';
+import { pollServerNotifications } from './poll';
 
 export const NOTIFICATION_TASK = 'rengine3-notification-poll';
 
 // Must run at module load so the OS can start the task without the app UI.
 TaskManager.defineTask(NOTIFICATION_TASK, async () => {
   try {
-    const fresh = await pollNewNotifications();
-    if (fresh.length) await announce(fresh);
+    const { serverId, items } = await pollServerNotifications();
+    if (items.length) await announce(items, serverId);
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
     return BackgroundTask.BackgroundTaskResult.Failed;

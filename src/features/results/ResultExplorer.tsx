@@ -33,6 +33,7 @@ import {
   filterBody,
   initialState,
   REVIEW_TABS,
+  toggleFacet,
   type ExplorerState,
   type ReviewTab,
 } from './dimensions';
@@ -221,12 +222,7 @@ export function ResultExplorer({
               <Chip
                 key={`${key}:${v}`}
                 label={`${cfg.facets.find((f) => f.key === key)?.label ?? key}: ${v}`}
-                onRemove={() =>
-                  change({
-                    ...state,
-                    facets: { ...state.facets, [key]: values.filter((x) => x !== v) },
-                  })
-                }
+                onRemove={() => change(toggleFacet(dimension, state, key, v))}
               />
             )),
           )}

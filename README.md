@@ -1,8 +1,37 @@
-# reNgine mobile
+<p align="center">
+  <a href="https://github.com/yogeshojha/rengine"><img src="assets/images/icon.png" alt="reNgine mobile" width="128" /></a>
+</p>
 
-The mobile companion for [reNgine 3](https://github.com/yogeshojha/rengine). It is to reNgine 3 what `r3ngine-mobile` is to r3ngine: watch scans as they run, launch new ones, browse what they found, and get told when something needs you, with the reNgine 3 design and API.
+<h3 align="center">reNgine mobile: the reNgine 3 companion app</h3>
 
-Built with Expo SDK 54, expo-router, React Query and zustand.
+<p align="center">
+  <a href="https://github.com/whiterabb17/rengine3-mobile/actions/workflows/ci.yml"><img src="https://github.com/whiterabb17/rengine3-mobile/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>&nbsp;
+  <a href="https://github.com/whiterabb17/rengine3-mobile"><img src="https://img.shields.io/badge/version-v0.1.0-informational?&logo=none" alt="Latest version" /></a>&nbsp;
+  <a href="https://github.com/yogeshojha/rengine"><img src="https://img.shields.io/badge/reNgine-3.0.x-blue.svg?&logo=none" alt="Works with reNgine 3.0.x" /></a>&nbsp;
+  <a href="https://expo.dev"><img src="https://img.shields.io/badge/Expo-SDK%2054-black.svg?&logo=none" alt="Expo SDK 54" /></a>&nbsp;
+  <a href="#building"><img src="https://img.shields.io/badge/platform-Android-green.svg?&logo=none" alt="Android" /></a>
+</p>
+
+<h4>What is reNgine mobile?</h4>
+<p>
+  reNgine mobile is the mobile companion for <a href="https://github.com/yogeshojha/rengine">reNgine 3</a>, the open source attack surface management platform. Watch scans as they run, launch new ones, browse what they found, and get told when something needs you, with the reNgine 3 design and API. It is to reNgine 3 what <code>r3ngine-mobile</code> is to r3ngine.
+</p>
+<p>
+  It talks to your own reNgine 3 server through the normal <code>/api/v1</code> API and needs no server changes. Built with Expo SDK 54, expo-router, React Query and zustand.
+</p>
+
+## Documentation
+
+Documentation for reNgine 3 itself is at [rengine.wiki](https://rengine.wiki). The notes on setting up and building this app are below.
+
+## Table of Contents
+
+* [What it does](#what-it-does)
+* [Compatibility](#compatibility)
+* [Sessions and security](#sessions-and-security)
+* [Development](#development)
+* [Building](#building)
+* [reNgine 3](https://github.com/yogeshojha/rengine)
 
 ## What it does
 

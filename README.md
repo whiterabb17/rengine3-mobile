@@ -31,6 +31,7 @@ Documentation for reNgine 3 itself is at [rengine.wiki](https://rengine.wiki). T
 * [Sessions and security](#sessions-and-security)
 * [Development](#development)
 * [Building](#building)
+* [Roadmap](#roadmap)
 * [reNgine 3](https://github.com/yogeshojha/rengine)
 
 ## What it does
@@ -134,3 +135,44 @@ npm run build:prod
 ```
 
 Without these the release build fails. `build:eas` uses the release key held in your EAS credentials instead. `RENGINE_ALLOW_DEBUG_SIGNING=1` signs with the debug key for a local test; never distribute that APK.
+
+
+## Roadmap
+
+The goal is full screen and UI parity with the reNgine 3 web UI. Everything below is still to build; what is already shipped is listed under [What it does](#what-it-does). The itemised checklist, with the API endpoints each piece uses, is in [`docs/TODO.md`](docs/TODO.md). MCP Agents are left out of the app on purpose.
+
+**Phase 1: foundations and core recon**
+- Global command and search sheet (the mobile `Ctrl/⌘+K`), quick-create menu, live activity drawer and the instance update banner.
+- Result explorer: query autocomplete and syntax help, quick signal chips, a coverage strip, bulk delete, rescan, send to proxy and tripwire from a query, and next/previous stepping in detail sheets.
+- Detail views for web assets (screenshot gallery, timeline, screenshot diffs, host structure), endpoints (tree and outline views, gone-since, verify), services, IP addresses, software CVEs and secrets.
+- Scan detail: the full set of tabs (overview, exposures, correlation graph, cloud storage, notes), queue position, tags, rescan and report generation.
+- Compare runs: swap baseline and current, an all-dimensions tab, step-through change detail, an in-app diff viewer and rescan of changed assets.
+- Scans list: stats and trend header, latest-per-target toggle, query bar with saved views, cancel all, row and bulk actions, and focused rescans.
+- Uploads (`expo-document-picker`) and the rest of the file helpers.
+
+**Phase 2: targets, exposures and CVEs**
+- Full target detail with nine tabs: overview, web assets, DNS, WHOIS, BGP, infostealers, emails and breaches, cloud storage and notes.
+- Targets list: estate tray, signal strip and type tabs, filters and saved views, import and export, row actions, bulk bar, and organization and tag management.
+- CVE list and detail screens.
+- Exposures (bands, rules, dismissed) and AI judgement.
+- What's new: day-range strip, rich filters, per-row and bulk actions, and the visual changes tab with a before/after comparator.
+- Dashboard widgets: quick actions, first-run launcher, customization, estate, findings and exploitation widgets, composition and scanning widgets, and the bug bounty and corporate mode widgets.
+
+**Phase 3: automation, reports and collaboration**
+- Scan engines (list and editor), schedules, scan contexts and tripwires (4-step wizard and run history).
+- Notes hub with a contextual composer.
+- Reports: generation, PDF preview, templates, themes and branding.
+- Issue trackers: file issues, trackers and routes.
+- Global toolbox and arsenal (Nuclei checks, wordlists, threat intel).
+
+**Phase 4: AI, integrations and administration**
+- Ask: the estate analyst, plus per-finding Ask and Investigate tabs with streamed answers.
+- Bounty Hub with watches, programs, updates and platform reports.
+- Proxy connectors (Burp Suite) and remote control (Telegram).
+- Profile security: change username and password, two-factor setup with backup codes, personal access keys and an in-app API reference.
+- Instance settings: general, users, proxies, notification channels, external API keys and AI providers and usage.
+- First-run onboarding wizard and project creation.
+
+**Smaller sign-in and session gaps**
+- Backup-code mode on the two-factor screen and a recovery screen for an unreachable server.
+- Mode and capability aware screens (bug bounty vs corporate).

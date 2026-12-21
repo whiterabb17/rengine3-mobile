@@ -1,6 +1,6 @@
 # reNgine mobile
 
-The mobile companion for [reNgine 3](https://github.com/Security-Tools-Alliance/rengine). It is to reNgine 3 what `r3ngine-mobile` is to r3ngine: watch scans as they run, launch new ones, browse what they found, and get told when something needs you, with the reNgine 3 design and API.
+The mobile companion for [reNgine 3](https://github.com/yogeshojha/rengine). It is to reNgine 3 what `r3ngine-mobile` is to r3ngine: watch scans as they run, launch new ones, browse what they found, and get told when something needs you, with the reNgine 3 design and API.
 
 Built with Expo SDK 54, expo-router, React Query and zustand.
 

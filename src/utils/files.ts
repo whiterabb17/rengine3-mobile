@@ -194,6 +194,73 @@ export async function shareText(text: string, filename: string, mimeType = 'text
   }
   await share(staged, mimeType);
 }
+export interface PickedFile {
+  uri: string;
+  name: string;
+  mimeType: string | null;
+  size: number | null;
+}
+
+/** Opens the system picker. Phase 2 import screens will send the result through `uploadAuthenticated`. */
+export async function pickDocument(options: { type?: string | string[] } = {}): Promise<PickedFile | null> {
+  const DocumentPicker = await import('expo-document-picker');
+  const result = await DocumentPicker.getDocumentAsync({
+    type: options.type ?? '*/*',
+    copyToCacheDirectory: true,
+    multiple: false,
+  });
+  if (result.canceled || !result.assets?.[0]) return null;
+  const asset = result.assets[0];
+  return {
+    uri: asset.uri,
+    name: asset.name,
+    mimeType: asset.mimeType ?? null,
+    size: asset.size ?? null,
+  };
+}
+
+/** Posts a picked file with the active session. Tokens stay bound to the paired server. */
+export async function uploadAuthenticated<T>(
+  path: string,
+  file: PickedFile,
+  options: { field?: string; params?: Record<string, unknown>; extra?: Record<string, string> } = {},
+): Promise<T> {
+  const source = authedSource(path, options.params ?? {});
+  if (!source) throw new Error('Not signed in.');
+  const body = new FormData();
+  body.append(options.field ?? 'file', {
+    uri: file.uri,
+    name: file.name,
+    type: file.mimeType ?? 'application/octet-stream',
+  } as unknown as Blob);
+  for (const [key, value] of Object.entries(options.extra ?? {})) body.append(key, value);
+
+  const send = async (bearer: string) => {
+    const response = await fetch(source.uri, {
+      method: 'POST',
+      headers: { Authorization: bearer, Accept: 'application/json' },
+      body,
+    });
+    return response;
+  };
+
+  let used = source.headers.Authorization;
+  let response = await send(used);
+  if (response.status === 401 && (await refreshIfUnauthorized(path, options.params ?? {}, used, source.serverId))) {
+    const next = authedSource(path, options.params ?? {});
+    if (!next) throw new Error('Not signed in.');
+    used = next.headers.Authorization;
+    response = await send(used);
+  }
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const error = new ApiError(extractErrorMessage(payload?.detail, response.status), response.status);
+    reportApiError(error);
+    throw error;
+  }
+  return (await response.json()) as T;
+}
+
 export function mimeFor(format: string): string {
   switch (format) {
     case 'csv':

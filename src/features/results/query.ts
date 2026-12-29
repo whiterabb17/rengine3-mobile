@@ -24,6 +24,18 @@ export function filterToken(field: string, value: string): string {
   return `${field}:${quoteValue(value)}`;
 }
 
+export function exactToken(field: string, value: string): string {
+  return `${field}=${quoteValue(value)}`;
+}
+
+/** Host named by a facet or by `host=` / `host:` in the explorer query. */
+export function hostFromState(state: { q: string; facets: { host?: string[] } }): string | null {
+  const facet = state.facets.host?.[0];
+  if (facet) return facet;
+  const match = state.q.match(/(?:^|\s)host[:=]("([^"]+)"|(\S+))/);
+  return match?.[2] ?? match?.[3] ?? null;
+}
+
 export function excludeToken(field: string, value: string): string {
   return `-${field}:${quoteValue(value)}`;
 }
@@ -44,6 +56,25 @@ function hasTopLevelOr(parts: string[]): boolean {
     }
   }
   return false;
+}
+
+function clauseOf(query: string): string {
+  return hasTopLevelOr(tokenize(query)) ? `(${query})` : query;
+}
+
+/** ANDs a suggested query onto the search, wrapping a top-level OR so the lead binds to all of it. */
+export function joinQuery(search: string, query: string): string {
+  const base = search.trim();
+  const next = query.trim();
+  if (!next) return search;
+  if (!base) return next;
+  const left = hasTopLevelOr(tokenize(base)) ? `(${base})` : base;
+  return `${left} and ${clauseOf(next)}`;
+}
+
+/** True when the search already holds this suggested query as a top-level clause. */
+export function holdsQuery(search: string, query: string): boolean {
+  return hasToken(search, query) || hasToken(search, clauseOf(query));
 }
 
 /** ANDs a clause onto the search; an existing top-level OR is wrapped so the clause binds to all of it. */
@@ -113,6 +144,30 @@ export function withoutToken(search: string, token: string): string {
 
 export function toggleToken(search: string, token: string): string {
   return hasToken(search, token) ? withoutToken(search, token) : appendToken(search, token);
+}
+
+export function locationTokens(host: string, path: string): string {
+  return `${exactToken('host', host)} ${exactToken('path', path)}`;
+}
+
+export function locationTokensFromUrl(url: string): string | null {
+  const raw = url.trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`);
+    if (!parsed.hostname) return null;
+    const hasPath = /^[^/]*\/\/[^/]+\//.test(parsed.href) && parsed.pathname !== '/';
+    return hasPath ? locationTokens(parsed.hostname, parsed.pathname) : exactToken('host', parsed.hostname);
+  } catch {
+    return null;
+  }
+}
+
+export function scopedQuery(query: string, targetValue: string | null): string {
+  if (!targetValue) return query;
+  const anchor = `target:${quoteValue(targetValue)}`;
+  const rest = query.trim();
+  return rest ? `${anchor} and (${rest})` : anchor;
 }
 
 /** `-field:value` clauses that hide every selected value, de-duplicated. */

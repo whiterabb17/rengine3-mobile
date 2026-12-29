@@ -1,8 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Bell, Sparkles } from 'lucide-react-native';
+import { Bell, Plus, Search, Sparkles, Activity } from 'lucide-react-native';
 import { notificationsApi, whatsNewApi } from '@/api/resources';
+import { ActivitySheet } from '@/features/chrome/ActivitySheet';
+import { QuickCreateSheet } from '@/features/chrome/QuickCreateSheet';
+import { SearchSheet } from '@/features/chrome/SearchSheet';
 import { useCurrentProject } from '@/hooks/useProject';
 import { useLiveStore } from '@/live/events';
 import { useColors } from '@/theme/ThemeProvider';
@@ -25,6 +29,9 @@ export function HeaderActions() {
   const c = useColors();
   const project = useCurrentProject();
   const live = useLiveStore((s) => s.state);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const unread = useQuery({
     queryKey: ['notifications', 'stats', project?.id],
@@ -41,6 +48,15 @@ export function HeaderActions() {
 
   return (
     <View style={styles.row}>
+      <Pressable hitSlop={8} accessibilityLabel="Search" onPress={() => setSearchOpen(true)} style={styles.button}>
+        <Search size={20} color={c.foreground} />
+      </Pressable>
+      <Pressable hitSlop={8} accessibilityLabel="Activity" onPress={() => setActivityOpen(true)} style={styles.button}>
+        <Activity size={20} color={c.foreground} />
+      </Pressable>
+      <Pressable hitSlop={8} accessibilityLabel="Create" onPress={() => setCreateOpen(true)} style={styles.button}>
+        <Plus size={20} color={c.foreground} />
+      </Pressable>
       <Pressable
         hitSlop={8}
         accessibilityLabel="What's new"
@@ -59,12 +75,19 @@ export function HeaderActions() {
         <Bell size={20} color={c.foreground} />
         <Dot count={unread.data?.unread ?? 0} />
       </Pressable>
+      {project ? (
+        <>
+          <SearchSheet visible={searchOpen} onClose={() => setSearchOpen(false)} project={project} />
+          <ActivitySheet visible={activityOpen} onClose={() => setActivityOpen(false)} project={project} />
+        </>
+      ) : null}
+      <QuickCreateSheet visible={createOpen} onClose={() => setCreateOpen(false)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 14, paddingHorizontal: 12 },
+  row: { flexDirection: 'row', gap: 12, paddingHorizontal: 12 },
   button: { padding: 2 },
   dot: {
     position: 'absolute',

@@ -11,6 +11,8 @@ interface Props {
   mono?: boolean;
   /** Fire onChange only on submit, for query-language searches. */
   submitOnly?: boolean;
+  /** Live draft text, including while submitOnly is on. */
+  onDraft?: (value: string) => void;
   debounceMs?: number;
 }
 
@@ -20,6 +22,7 @@ export function SearchBar({
   placeholder = 'Search',
   mono,
   submitOnly,
+  onDraft,
   debounceMs = 350,
 }: Props) {
   const c = useColors();
@@ -38,7 +41,10 @@ export function SearchBar({
       <Search size={16} color={c.mutedForeground} />
       <TextInput
         value={draft}
-        onChangeText={setDraft}
+        onChangeText={(next) => {
+          setDraft(next);
+          onDraft?.(next);
+        }}
         onSubmitEditing={() => onChange(draft)}
         placeholder={placeholder}
         placeholderTextColor={c.mutedForeground}
@@ -56,6 +62,7 @@ export function SearchBar({
           accessibilityLabel="Clear search"
           onPress={() => {
             setDraft('');
+            onDraft?.('');
             onChange('');
           }}
         >

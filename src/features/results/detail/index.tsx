@@ -19,6 +19,8 @@ interface Props {
   onClose: () => void;
   /** Appends a query clause to the list behind the sheet. */
   onFilter: (token: string) => void;
+  /** Opens the host tree on this endpoint. */
+  onStructure?: (token: string) => void;
 }
 
 function titleOf(dimension: Dimension, item: Record<string, unknown>): string {
@@ -35,7 +37,7 @@ function titleOf(dimension: Dimension, item: Record<string, unknown>): string {
       return (item as unknown as IpGroup).ip;
     case 'software': {
       const s = item as unknown as SoftwareCve;
-      return `${s.cve} · ${s.product}`;
+      return `${s.cve} · ${s.name}`;
     }
     case 'secrets':
       return (item as unknown as Secret).kind_label;
@@ -45,10 +47,12 @@ function titleOf(dimension: Dimension, item: Record<string, unknown>): string {
 }
 
 /** One result in a bottom sheet, with previous and next across the loaded list. */
-export function ResultDetail({ dimension, scope, items, index, onIndex, onClose, onFilter }: Props) {
+export function ResultDetail({ dimension, scope, items, index, onIndex, onClose, onFilter, onStructure }: Props) {
   const item = items[index];
   if (!item) return null;
   const key = String((item as { id?: string; ip?: string }).id ?? (item as { ip?: string }).ip);
+  const rowScan = typeof (item as { scan_id?: unknown }).scan_id === 'string' ? (item as { scan_id: string }).scan_id : undefined;
+  const rowScope = { ...scope, scanId: scope.scanId || rowScan };
 
   return (
     <Sheet
@@ -78,12 +82,21 @@ export function ResultDetail({ dimension, scope, items, index, onIndex, onClose,
       }
     >
       <View key={key} style={styles.body}>
-        {dimension === 'web_assets' ? <WebAssetDetail item={item as unknown as WebAsset} scope={scope} onFilter={onFilter} /> : null}
-        {dimension === 'endpoints' ? <EndpointDetail item={item as unknown as EndpointRow} scope={scope} onFilter={onFilter} /> : null}
-        {dimension === 'services' ? <ServiceDetail item={item as unknown as Service} onFilter={onFilter} /> : null}
-        {dimension === 'ips' ? <IpDetail item={item as unknown as IpGroup} onFilter={onFilter} /> : null}
+        {dimension === 'web_assets' ? <WebAssetDetail item={item as unknown as WebAsset} scope={rowScope} onFilter={onFilter} /> : null}
+        {dimension === 'endpoints' ? (
+          <EndpointDetail
+            item={item as unknown as EndpointRow}
+            scope={rowScope}
+            onFilter={onFilter}
+            onStructure={onStructure}
+          />
+        ) : null}
+        {dimension === 'services' ? (
+          <ServiceDetail item={item as unknown as Service} scope={rowScope} onFilter={onFilter} />
+        ) : null}
+        {dimension === 'ips' ? <IpDetail item={item as unknown as IpGroup} scope={rowScope} onFilter={onFilter} /> : null}
         {dimension === 'software' ? <SoftwareDetail item={item as unknown as SoftwareCve} onFilter={onFilter} /> : null}
-        {dimension === 'secrets' ? <SecretDetail item={item as unknown as Secret} scope={scope} onFilter={onFilter} /> : null}
+        {dimension === 'secrets' ? <SecretDetail item={item as unknown as Secret} scope={rowScope} onFilter={onFilter} /> : null}
       </View>
     </Sheet>
   );

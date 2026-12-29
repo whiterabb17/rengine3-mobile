@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { targetsApi } from '@/api/resources';
@@ -27,7 +27,8 @@ const splitList = (value: string) =>
 function NewTarget({ project }: { project: Project }) {
   const c = useColors();
   const queryClient = useQueryClient();
-  const [value, setValue] = useState('');
+  const params = useLocalSearchParams<{ value?: string }>();
+  const [value, setValue] = useState(params.value ?? '');
   const [name, setName] = useState('');
   const [tags, setTags] = useState('');
   const [scanAfter, setScanAfter] = useState(true);

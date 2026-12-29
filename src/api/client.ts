@@ -252,6 +252,17 @@ export async function get<T>(url: string, config?: AxiosRequestConfig): Promise<
   return (await api.get<T>(url, config)).data;
 }
 
+/** Compare diffs and similar endpoints return plain text, not JSON. */
+export async function getText(url: string, config?: AxiosRequestConfig): Promise<string> {
+  const response = await api.get<string>(url, {
+    ...config,
+    responseType: 'text',
+    headers: { ...(config?.headers ?? {}), Accept: 'text/plain' },
+    transformResponse: [(data) => data],
+  });
+  return typeof response.data === 'string' ? response.data : String(response.data ?? '');
+}
+
 export async function post<T>(url: string, body?: unknown, config?: AxiosRequestConfig): Promise<T> {
   return (await api.post<T>(url, body, config)).data;
 }

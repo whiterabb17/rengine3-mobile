@@ -5,6 +5,7 @@ import type { Dimension } from '@/config/surface';
 import { useColors } from '@/theme/ThemeProvider';
 import type { QuerySchema } from '@/types/api';
 import { DIMENSION_CONFIGS, type ExplorerState } from './dimensions';
+import { useFeature } from '@/store/useSessionStore';
 
 interface Props {
   visible: boolean;
@@ -21,7 +22,10 @@ interface Props {
 export function SortGroupSheet({ visible, onClose, dimension, state, onChange, groupBy, onGroupBy, schema }: Props) {
   const c = useColors();
   const cfg = DIMENSION_CONFIGS[dimension];
-  const groupDims = cfg.groups ? (schema?.group_dimensions ?? []) : [];
+  const holdsSecrets = useFeature('secrets');
+  const groupDims = (cfg.groups ? (schema?.group_dimensions ?? []) : []).filter(
+    (g) => dimension !== 'secrets' || holdsSecrets || g.key !== 'value',
+  );
 
   const pickSort = (key: string) => {
     if (key === state.sort) {
@@ -86,7 +90,7 @@ export function SortGroupSheet({ visible, onClose, dimension, state, onChange, g
         <>
           <Text variant="label">Example queries</Text>
           <View>
-            {schema.examples.slice(0, 10).map((e) => (
+            {schema.examples.map((e) => (
               <ListRow
                 key={e.query}
                 title={e.query}

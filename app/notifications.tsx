@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { CheckCheck, Trash2 } from 'lucide-react-native';
 import { notificationsApi } from '@/api/resources';
+import { HeaderActions } from '@/components/HeaderActions';
 import { PagedList } from '@/components/PagedList';
 import { Badge, Button, ListRow, Screen, Text, toast } from '@/components/ui';
 import { useProjects } from '@/hooks/useProject';
@@ -92,14 +93,17 @@ export default function NotificationsScreen() {
         options={{
           title: 'Notifications',
           headerRight: () => (
-            <Button
-              size="sm"
-              variant="ghost"
-              accessibilityLabel="Mark all read"
-              loading={markAll.isPending}
-              icon={<CheckCheck size={18} color={c.foreground} />}
-              onPress={() => markAll.mutate()}
-            />
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Button
+                size="sm"
+                variant="ghost"
+                accessibilityLabel="Mark all read"
+                loading={markAll.isPending}
+                icon={<CheckCheck size={18} color={c.foreground} />}
+                onPress={() => markAll.mutate()}
+              />
+              <HeaderActions />
+            </View>
           ),
         }}
       />

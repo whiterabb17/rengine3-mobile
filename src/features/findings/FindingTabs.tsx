@@ -5,7 +5,7 @@ import { ExternalLink } from 'lucide-react-native';
 import { intelApi, resultsApi, type ResultScope } from '@/api/resources';
 import { VULN_STATE_LABELS } from '@/components/ResultRows';
 import { Badge, Button, Card, ErrorState, SeverityBadge, SkeletonList, Text } from '@/components/ui';
-import { quoteValue } from '@/features/results/query';
+import { exactToken } from '@/features/results/query';
 import type { IntelSignal, Vulnerability } from '@/types/api';
 import { formatDateTime, timeAgo } from '@/utils/format';
 import { openExternalUrl } from '@/utils/links';
@@ -21,10 +21,12 @@ function signalTone(tone: string) {
 
 /** Every finding of the same check, rolled up into one issue. */
 export function SameCheckTab({ finding, scope }: { finding: Vulnerability; scope: ResultScope }) {
+  const scanId = scope.scanId || finding.scan_id;
+  const scoped: ResultScope = { ...scope, scanId };
   const issue = useQuery({
-    queryKey: ['finding', 'same-check', scope.projectId, finding.template_id, scope.filter],
+    queryKey: ['finding', 'same-check', scope.projectId, scanId, finding.template_id, scope.filter],
     queryFn: () =>
-      resultsApi.issues(scope.scanId ? { ...scope, scanId: undefined } : scope, {
+      resultsApi.issues(scoped, {
         templates: [finding.template_id],
         include_info: true,
         include_suppressed: true,
@@ -39,7 +41,7 @@ export function SameCheckTab({ finding, scope }: { finding: Vulnerability; scope
 
   return (
     <>
-      <Card title="This check across the project">
+      <Card title={scanId ? 'This check in this scan' : 'This check across the project'}>
         <View style={styles.badges}>
           <SeverityBadge severity={row.severity} />
           <Badge label={row.scanner} tone="outline" />
@@ -92,8 +94,9 @@ export function SameCheckTab({ finding, scope }: { finding: Vulnerability; scope
             pathname: '/surface/[dimension]',
             params: {
               dimension: 'vulnerabilities',
-              q: `template:${quoteValue(finding.template_id)}`,
+              q: exactToken('template', finding.template_id),
               projectId: scope.projectId,
+              ...(scanId ? { scanId } : {}),
             },
           })
         }

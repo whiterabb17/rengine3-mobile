@@ -61,6 +61,8 @@ export function SecretDetail({ item, scope, onFilter }: Props) {
       <Section title="Secret">
         <KV label="Kind" value={d.kind_label} />
         <KV label="Group" value={d.group_label} />
+        <KV label="Subject" value={d.subject} />
+        <KV label="State" value={d.state_label} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text variant="mono" style={{ flex: 1 }} selectable={showValue}>
             {shownValue}
@@ -96,6 +98,15 @@ export function SecretDetail({ item, scope, onFilter }: Props) {
       {shownContext ? (
         <Section title="Context">
           <CodeBlock text={shownContext} label="Context" sensitive={showValue} />
+        </Section>
+      ) : null}
+      {d.meta && Object.keys(d.meta).length ? (
+        <Section title="Decoded">
+          {Object.entries(d.meta)
+            .filter(([, value]) => value !== null && value !== undefined && value !== '')
+            .map(([key, value]) => (
+              <KV key={key} label={key.replace(/_/g, ' ')} value={typeof value === 'string' || typeof value === 'number' ? value : JSON.stringify(value)} />
+            ))}
         </Section>
       ) : null}
       {query.error ? (

@@ -51,6 +51,25 @@ export function useLiveEvents(): void {
           useLiveStore.getState().pushScanEvent(event);
           queryClient.invalidateQueries({ queryKey: ['scan', event.scan_id] });
           queryClient.invalidateQueries({ queryKey: ['scan-activities', event.scan_id] });
+          queryClient.invalidateQueries({ queryKey: ['scan-insights', event.scan_id] });
+          queryClient.invalidateQueries({ queryKey: ['scan-vuln-overview', event.scan_id] });
+          queryClient.invalidateQueries({ queryKey: ['scan-structure', event.scan_id] });
+          queryClient.invalidateQueries({ queryKey: ['scan-exposure', event.scan_id] });
+          queryClient.invalidateQueries({ queryKey: ['scan-hosting', event.scan_id] });
+          queryClient.invalidateQueries({ queryKey: ['scan-hygiene', event.scan_id] });
+          queryClient.invalidateQueries({ queryKey: ['scan-posture', event.scan_id] });
+          queryClient.invalidateQueries({ queryKey: ['scan-origins', event.scan_id] });
+          queryClient.invalidateQueries({ queryKey: ['scan-tech', event.scan_id] });
+          queryClient.invalidateQueries({ queryKey: ['results'] });
+          queryClient.invalidateQueries({ queryKey: ['results-tabs'] });
+          queryClient.invalidateQueries({ queryKey: ['results-leads'] });
+          queryClient.invalidateQueries({ queryKey: ['results-lead-counts'] });
+          queryClient.invalidateQueries({ queryKey: ['results-counted-tabs'] });
+          queryClient.invalidateQueries({ queryKey: ['results-facets'] });
+          queryClient.invalidateQueries({ queryKey: ['results-groups'] });
+          queryClient.invalidateQueries({ queryKey: ['view'] });
+          queryClient.invalidateQueries({ queryKey: ['coverage'] });
+          queryClient.invalidateQueries({ queryKey: ['surface'] });
           if (SCAN_DONE.has(event.kind)) {
             queryClient.invalidateQueries({ queryKey: ['scans'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -62,6 +81,8 @@ export function useLiveEvents(): void {
         } else if (message.type === 'activity') {
           queryClient.invalidateQueries({ queryKey: ['dashboard'] });
           queryClient.invalidateQueries({ queryKey: ['whats-new'] });
+          queryClient.invalidateQueries({ queryKey: ['activity'] });
+          queryClient.invalidateQueries({ queryKey: ['scans'] });
         }
       }),
     [queryClient],

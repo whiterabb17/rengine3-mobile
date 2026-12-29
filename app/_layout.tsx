@@ -22,6 +22,7 @@ import { queryClient } from '@/api/queryClient';
 import { isAuthTransitioning } from '@/auth/sessionFlags';
 import { isSessionEnding, loadTokens } from '@/auth/tokenStore';
 import { wipeSessionCaches } from '@/auth/wipe';
+import { HeaderActions } from '@/components/HeaderActions';
 import { toast, ToastHost } from '@/components/ui';
 import { refusalReload } from '@/config/features';
 import { useCurrentProject } from '@/hooks/useProject';
@@ -120,6 +121,7 @@ function Shell() {
           headerShadowVisible: false,
           contentStyle: { backgroundColor: colors.background },
           headerBackButtonDisplayMode: 'minimal',
+          headerRight: () => <HeaderActions />,
         }}
       >
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />

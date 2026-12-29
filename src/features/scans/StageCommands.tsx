@@ -3,13 +3,32 @@ import { Share2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { scansApi } from '@/api/resources';
-import { Badge, Button, ErrorState, Sheet, SkeletonList, Text, toast } from '@/components/ui';
+import { Badge, Button, ErrorState, Sheet, SkeletonList, StatCard, Text, toast } from '@/components/ui';
 import { CodeBlock, KV } from '@/features/results/detail/parts';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius } from '@/theme/tokens';
 import type { ScanActivity, ScanCommand } from '@/types/api';
 import { shareText } from '@/utils/files';
-import { formatDuration, timeAgo, titleCase } from '@/utils/format';
+import { formatCount, formatDuration, timeAgo, titleCase } from '@/utils/format';
+
+interface DiscoverySource {
+  key: string;
+  label: string;
+  via: string | null;
+  names: number;
+  only: number;
+  status: string;
+  note: string | null;
+}
+
+function discoverySources(result: Record<string, unknown> | undefined): DiscoverySource[] {
+  const rows = result?.sources;
+  return Array.isArray(rows) ? (rows as DiscoverySource[]) : [];
+}
+
+function unkeyedSources(result: Record<string, unknown> | undefined): number {
+  return typeof result?.sources_without_key === 'number' ? result.sources_without_key : 0;
+}
 
 type Tone = 'success' | 'destructive' | 'info' | 'secondary' | 'warning';
 
@@ -109,6 +128,56 @@ export function StageCommands({
   });
   return (
     <Sheet visible={!!activity} onClose={onClose} title={activity ? activity.title || titleCase(activity.name) : ''}>
+      {activity ? (
+        <Text variant="caption" tone="muted">
+          {[
+            activity.started_at ? `Started ${timeAgo(activity.started_at)}` : null,
+            activity.duration_seconds != null ? formatDuration(activity.duration_seconds) : null,
+            commands.data ? `${commands.data.length} ${commands.data.length === 1 ? 'command' : 'commands'}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </Text>
+      ) : null}
+      {activity?.figures.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {activity.figures.map((figure) => (
+            <StatCard key={figure.key} label={figure.label} value={figure.value} />
+          ))}
+        </View>
+      ) : null}
+      {discoverySources(activity?.result).length ? (
+        <View style={{ gap: 6 }}>
+          <Text variant="label">Sources</Text>
+          {discoverySources(activity?.result).map((row) => (
+            <View key={row.key} style={{ gap: 2 }}>
+              <Text>
+                {row.label}
+                {row.via ? ` · ${row.via}` : ''} · {formatCount(row.names)} web assets · {formatCount(row.only)} unique
+              </Text>
+              {row.note ? (
+                <Text variant="caption" tone={row.status === 'failed' ? 'destructive' : 'muted'}>
+                  {row.note}
+                </Text>
+              ) : null}
+            </View>
+          ))}
+          {unkeyedSources(activity?.result) ? (
+            <Text variant="caption" tone="muted">
+              API keys not set for {unkeyedSources(activity?.result)}{' '}
+              {unkeyedSources(activity?.result) === 1 ? 'source' : 'sources'}.
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+      {Object.entries(activity?.result ?? {})
+        .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+        .map(([key, value]) => (
+          <Text key={key} tone="muted">
+            {value}
+          </Text>
+        ))}
+      {activity?.error ? <Text tone="destructive">{activity.error}</Text> : null}
       {commands.isLoading ? <SkeletonList rows={3} height={64} /> : null}
       {commands.error ? <ErrorState error={commands.error} onRetry={commands.refetch} /> : null}
       {commands.data?.length === 0 ? <Text tone="muted">This stage ran no commands.</Text> : null}

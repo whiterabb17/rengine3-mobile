@@ -30,6 +30,10 @@ export interface ExplorerState {
   sort: string;
   order: Order;
   review: ReviewTab;
+  hideStatic: boolean;
+  hideRootOnly: boolean;
+  probed: boolean | null;
+  includeInfo: boolean;
 }
 
 export interface FacetSpec {
@@ -282,11 +286,14 @@ const software: DimensionConfig<SoftwareCve> = {
   keyOf: (item) => item.id,
   copy: [
     { label: 'CVEs', values: (items) => uniq(items.map((i) => i.cve)) },
-    { label: 'hosts', values: (items) => uniq(items.map((i) => i.host)) },
+    {
+      label: 'web assets',
+      values: (items) => uniq(items.map((i) => i.host ?? i.ip ?? '').filter(Boolean)),
+    },
   ],
   hide: [
     { label: 'CVEs', field: 'cve', values: (items) => items.map((i) => i.cve) },
-    { label: 'products', field: 'product', values: (items) => items.map((i) => i.product) },
+    { label: 'products', field: 'software', values: (items) => items.map((i) => i.name) },
   ],
 };
 
@@ -336,7 +343,17 @@ export function configFor<T>(dimension: Dimension): DimensionConfig<T> {
 export function initialState(dimension: Dimension, q = ''): ExplorerState {
   const cfg = DIMENSION_CONFIGS[dimension];
   const sort = cfg.sorts.find((s) => s.key === cfg.defaultSort) ?? cfg.sorts[0];
-  return { q, facets: {}, sort: sort.key, order: sort.order, review: 'active' };
+  return {
+    q,
+    facets: {},
+    sort: sort.key,
+    order: sort.order,
+    review: 'active',
+    hideStatic: false,
+    hideRootOnly: true,
+    probed: null,
+    includeInfo: true,
+  };
 }
 
 /** A token facet's values as one clause: `field:value` or the list form `field:[a,b]`. */
@@ -360,17 +377,39 @@ export function filterBody(dimension: Dimension, state: ExplorerState): Record<s
       q = appendToken(q, facetClause(spec.token, values));
     }
   }
-  if (dimension === 'vulnerabilities') Object.assign(body, reviewBody(state.review));
+  if (dimension === 'vulnerabilities') {
+    Object.assign(body, reviewBody(state.review));
+    body.include_info = state.includeInfo;
+  }
+  if (dimension === 'endpoints') {
+    body.hide_static = state.hideStatic;
+    body.hide_root_only = state.hideRootOnly;
+    if (state.probed !== null) body.probed = state.probed;
+  }
   body.q = q || null;
   body.sort = state.sort;
   body[cfg.orderKey] = state.order;
   return body;
 }
 
+/** Web defaults hide static on the host tree and merged paths, and leave the list showing static files. */
+export function hideStaticDefault(view: string): boolean {
+  return view === 'tree';
+}
+
 export function reviewBody(review: ReviewTab): Record<string, unknown> {
   if (review === 'active') return { states: [], include_suppressed: false };
   if (review === 'all') return { states: [], include_suppressed: true };
   return { states: [review], include_suppressed: review === 'false_positive' || review === 'accepted' };
+}
+
+/** Timeline filters reject the list sort. Leave the server default in place. */
+export function timelineBody(dimension: Dimension, state: ExplorerState): Record<string, unknown> {
+  const body = { ...filterBody(dimension, state) };
+  delete body.sort;
+  delete body.order;
+  delete body.direction;
+  return body;
 }
 
 export function pageBody(dimension: Dimension, state: ExplorerState, offset: number, size: number) {

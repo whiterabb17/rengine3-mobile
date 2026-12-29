@@ -2,8 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
+    branches: [main, dev]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -11,8 +15,12 @@ concurrency:
 
 jobs:
   check:
+    name: Typecheck, lint, tests, and frontend build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+    env:
+      CI: true
+      EXPO_NO_TELEMETRY: 1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,3 +34,5 @@ jobs:
         run: npm run lint
       - name: Test
         run: npx jest --ci
+      - name: Frontend build
+        run: npm run build

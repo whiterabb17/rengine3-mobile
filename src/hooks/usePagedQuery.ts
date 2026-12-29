@@ -24,10 +24,12 @@ export function useSearchQuery<T>(
   queryKey: QueryKey,
   fetchPage: (offset: number) => Promise<SearchPage<T>>,
   enabled = true,
+  refetchInterval: number | false = false,
 ) {
   const query = useInfiniteQuery({
     queryKey,
     enabled,
+    refetchInterval,
     initialPageParam: 0,
     queryFn: ({ pageParam }) => fetchPage(pageParam),
     getNextPageParam: (last, all) => {
@@ -42,6 +44,6 @@ export function useSearchQuery<T>(
     items,
     total: first?.total ?? 0,
     capped: first?.total_capped ?? false,
-    queryError: first?.error?.message ?? null,
+    queryError: first?.error ? [first.error.message, first.error.hint].filter(Boolean).join(' ') : null,
   };
 }

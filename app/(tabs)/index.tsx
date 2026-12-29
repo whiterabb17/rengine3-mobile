@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AlertTriangle, Crosshair, Flame, Radar } from 'lucide-react-native';
 import { dashboardApi } from '@/api/resources';
+import { UpdateBanner } from '@/features/chrome/UpdateBanner';
 import { ProjectGate } from '@/components/ProjectGate';
 import { GeoCard } from '@/components/GeoCard';
 import { ScopeBar } from '@/components/ScopeBar';
@@ -75,6 +76,7 @@ function Dashboard({ project }: { project: Project }) {
   return (
     <Screen scroll refreshing={overview.isRefetching} onRefresh={refresh}>
       <ScopeBar />
+      <UpdateBanner />
       <Tabs items={WINDOWS} value={window} onChange={setWindow} />
 
       {readiness.data && !readiness.data.worker_online ? (

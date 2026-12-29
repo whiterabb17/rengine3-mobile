@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Alert, StyleSheet, Switch, View } from 'react-native';
 import { Bell, Download, Info, LogOut, Server, Sparkles } from 'lucide-react-native';
 import { signOut } from '@/api/auth';
+import { UpdateBanner } from '@/features/chrome/UpdateBanner';
 import { Button, Card, ListRow, Screen, Tabs, Text } from '@/components/ui';
 import { useLiveStore } from '@/live/events';
 import { useActiveServer } from '@/store/useServerStore';
@@ -58,6 +59,7 @@ export default function MoreTab() {
 
   return (
     <Screen scroll>
+      <UpdateBanner />
       <Card>
         <Text variant="subheading">{user?.username ?? '—'}</Text>
         <Text variant="caption" tone="muted">

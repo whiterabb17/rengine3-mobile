@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
+import { UpdateBanner } from '@/features/chrome/UpdateBanner';
 import { Badge, Button, Card, Logo, Screen, Text } from '@/components/ui';
 import { useActiveServer } from '@/store/useServerStore';
 import { useSessionStore } from '@/store/useSessionStore';
@@ -34,6 +35,7 @@ export default function AboutScreen() {
         <Text tone="muted">Mobile companion for reNgine 3</Text>
       </View>
 
+      <UpdateBanner />
       <Card title="App">
         <Row label="Version" value={Constants.expoConfig?.version ?? '—'} mono />
       </Card>

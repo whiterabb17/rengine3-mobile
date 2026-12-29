@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { Copy, EyeOff, Share2, X } from 'lucide-react-native';
+import { Copy, EyeOff, RefreshCw, Share2, Trash2, X } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +18,8 @@ interface Props<T> {
   hide: HideOption<T>[];
   onHide: (tokens: string[]) => void;
   onExport?: () => void;
+  onDelete?: () => void;
+  onRescan?: () => void;
   onClear: () => void;
   /** Dimension-specific actions, e.g. bulk triage. */
   extra?: ReactNode;
@@ -26,7 +28,7 @@ interface Props<T> {
 type Menu = 'copy' | 'hide' | null;
 
 /** Actions for the rows picked with a long press: copy values, hide them, export, clear. */
-export function SelectionBar<T>({ items, noun, nounPlural, copy, hide, onHide, onExport, onClear, extra }: Props<T>) {
+export function SelectionBar<T>({ items, noun, nounPlural, copy, hide, onHide, onExport, onDelete, onRescan, onClear, extra }: Props<T>) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [menu, setMenu] = useState<Menu>(null);
@@ -72,6 +74,8 @@ export function SelectionBar<T>({ items, noun, nounPlural, copy, hide, onHide, o
         <Action icon={Copy} label="Copy" onPress={() => setMenu('copy')} />
         {hide.length ? <Action icon={EyeOff} label="Hide" onPress={() => setMenu('hide')} /> : null}
         {onExport ? <Action icon={Share2} label="Export" onPress={onExport} /> : null}
+        {onRescan ? <Action icon={RefreshCw} label="Rescan" onPress={onRescan} /> : null}
+        {onDelete ? <Action icon={Trash2} label="Delete" onPress={onDelete} /> : null}
         {extra}
       </View>
 

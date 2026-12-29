@@ -91,9 +91,10 @@ Checks:
 npm run typecheck
 npm run lint
 npm test
+npm run build
 ```
 
-CI runs all three on every push and pull request.
+Work lands on `dev`. Pull requests into `main` run CI for TypeScript, lint, tests, and the Expo frontend export.
 
 ### Layout
 
@@ -142,16 +143,12 @@ Without these the release build fails. `build:eas` uses the release key held in 
 The goal is full screen and UI parity with the reNgine 3 web UI. Everything below is still to build; what is already shipped is listed under [What it does](#what-it-does). The itemised checklist, with the API endpoints each piece uses, is in [`docs/TODO.md`](docs/TODO.md). MCP Agents are left out of the app on purpose.
 
 **Phase 1: foundations and core recon**
-- Global command and search sheet (the mobile `Ctrl/⌘+K`), quick-create menu, live activity drawer and the instance update banner.
-- Result explorer: query autocomplete and syntax help, quick signal chips, a coverage strip, bulk delete, rescan, send to proxy and tripwire from a query, and next/previous stepping in detail sheets.
-- Detail views for web assets (screenshot gallery, timeline, screenshot diffs, host structure), endpoints (tree and outline views, gone-since, verify), services, IP addresses, software CVEs and secrets.
-- Scan detail: the full set of tabs (overview, exposures, correlation graph, cloud storage, notes), queue position, tags, rescan and report generation.
-- Compare runs: swap baseline and current, an all-dimensions tab, step-through change detail, an in-app diff viewer and rescan of changed assets.
-- Scans list: stats and trend header, latest-per-target toggle, query bar with saved views, cancel all, row and bulk actions, and focused rescans.
-- Uploads (`expo-document-picker`) and the rest of the file helpers.
+- Shipped: command and search sheet, quick-create (add target and start scan), activity sheet, superuser update banner, query assist, signal chips, coverage strip, bulk delete and rescan, finding previous/next, dimension views, scan list query/latest/cancel-all/row actions, launch preview with multi-target and context, scan detail tabs with live Overview refresh and Not scanned states, compare swap/All/step-through/in-app diff/mobile-apps strip, and the document-picker upload helper.
+- Still later: send to proxy, tripwire from a query, report generation, notes, Ask, engine/context create, and screenshot diffs.
 
 **Phase 2: targets, exposures and CVEs**
-- Full target detail with nine tabs: overview, web assets, DNS, WHOIS, BGP, infostealers, emails and breaches, cloud storage and notes.
+- Full target detail with overview, web assets, DNS, WHOIS, BGP, infostealers, emails and breaches, mobile apps, cloud storage and notes.
+
 - Targets list: estate tray, signal strip and type tabs, filters and saved views, import and export, row actions, bulk bar, and organization and tag management.
 - CVE list and detail screens.
 - Exposures (bands, rules, dismissed) and AI judgement.

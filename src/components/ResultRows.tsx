@@ -9,8 +9,21 @@ import type {
   Vulnerability,
   WebAsset,
 } from '@/types/api';
-import { maskSecret } from '@/utils/secrets';
+import { AuthedImage } from './AuthedImage';
+import { isPrivateIp } from '@/utils/network';
 import { Badge, ListRow, SeverityBadge, Text } from './ui';
+
+const DAY = 86_400_000;
+
+function certLabel(item: WebAsset): string | null {
+  if (item.tls_self_signed) return 'Self-signed';
+  if (item.tls_expired) return 'TLS expired';
+  if (!item.tls_not_after) return null;
+  const remaining = new Date(item.tls_not_after).getTime() - Date.now();
+  if (remaining < 0) return 'TLS expired';
+  if (remaining < 30 * DAY) return `Expires in ${Math.round(remaining / DAY)}d`;
+  return null;
+}
 
 export const VULN_STATES = ['open', 'confirmed', 'false_positive', 'accepted'] as const;
 export const VULN_STATE_LABELS: Record<string, string> = {
@@ -48,12 +61,21 @@ export function WebAssetRow({ item, onPress, onLongPress, selected }: RowProps<W
       onPress={onPress}
       onLongPress={onLongPress}
       selected={selected}
+      leading={
+        item.screenshot_path ? (
+          <AuthedImage path={item.screenshot_path} style={{ width: 72, height: 44 }} contentFit="cover" />
+        ) : undefined
+      }
       title={item.name}
       subtitle={item.page_title ?? item.http_url ?? item.resolved_ips.join(', ')}
       meta={
         <Meta>
           {item.http_status ? <Badge label={String(item.http_status)} tone={statusTone(item.http_status)} /> : null}
           {!item.is_active ? <Badge label="Not live" tone="outline" /> : null}
+          {item.is_wildcard ? <Badge label="Wildcard" tone="outline" /> : null}
+          {item.is_important ? <Badge label="Important" tone="info" /> : null}
+          {certLabel(item) ? <Badge label={certLabel(item)!} tone="warning" /> : null}
+          {item.resolved_ips.find(isPrivateIp) ? <Badge label="Private address" tone="warning" /> : null}
           {item.cdn_name ? <Badge label={item.cdn_name} tone="info" /> : null}
           {item.waf ? <Badge label={`WAF ${item.waf}`} tone="warning" /> : null}
           {item.vuln_count ? (
@@ -61,6 +83,9 @@ export function WebAssetRow({ item, onPress, onLongPress, selected }: RowProps<W
           ) : null}
           {item.tech.slice(0, 4).map((t) => (
             <Badge key={t} label={t} />
+          ))}
+          {(item.matched_in ?? []).slice(0, 3).map((match) => (
+            <Badge key={`${match.field}:${match.term}`} label={`${match.label}: ${match.term}`} tone="info" />
           ))}
         </Meta>
       }
@@ -140,13 +165,20 @@ export function ServiceRow({ item, onPress, onLongPress, selected }: RowProps<Se
       onPress={onPress}
       onLongPress={onLongPress}
       selected={selected}
+      leading={
+        item.screenshot_path ? (
+          <AuthedImage path={item.screenshot_path} style={{ width: 72, height: 44 }} contentFit="cover" />
+        ) : undefined
+      }
       title={`${item.ip}:${item.port}/${item.protocol}`}
-      subtitle={[item.service_name ?? item.description, item.product, item.version].filter(Boolean).join(' ')}
+      subtitle={[item.service_name ?? item.description, item.product, item.version, item.title].filter(Boolean).join(' ')}
       meta={
         <Meta>
+          {item.status_code ? <Badge label={String(item.status_code)} tone={statusTone(item.status_code)} /> : null}
           {item.is_sensitive ? <Badge label="Sensitive" tone="destructive" /> : null}
           {item.is_new ? <Badge label="New" tone="info" /> : null}
           {item.tls ? <Badge label="TLS" tone="outline" /> : null}
+          {item.is_cdn ? <Badge label={item.cdn_name ?? 'CDN'} tone="info" /> : null}
           {item.host_count ? <Badge label={`${item.host_count} hosts`} /> : null}
           {item.asn_org ? (
             <Text variant="caption" tone="muted">
@@ -168,9 +200,12 @@ export function IpRow({ item, onPress, onLongPress, selected }: RowProps<IpGroup
       onLongPress={onLongPress}
       selected={selected}
       title={item.ip}
-      subtitle={[item.asn ? `AS${item.asn}` : null, item.asn_org, item.country].filter(Boolean).join(' · ')}
+      subtitle={[item.ptr_hostnames[0], item.asn ? `AS${item.asn}` : null, item.asn_org, item.country]
+        .filter(Boolean)
+        .join(' · ')}
       meta={
         <Meta>
+          {isPrivateIp(item.ip) ? <Badge label="Private range" tone="warning" /> : null}
           {item.cdn_name ? <Badge label={item.cdn_name} tone="info" /> : null}
           {item.port_count ? <Badge label={`${item.port_count} ports`} /> : null}
           {item.host_count ? <Badge label={`${item.host_count} hosts`} /> : null}
@@ -188,12 +223,13 @@ export function SoftwareRow({ item, onPress, onLongPress, selected }: RowProps<S
       onPress={onPress}
       onLongPress={onLongPress}
       selected={selected}
-      title={`${item.cve} · ${item.product} ${item.version}`}
+      title={`${item.cve} · ${item.name} ${item.version}`}
       subtitle={item.host ?? item.url ?? item.target_value}
       meta={
         <Meta>
           <SeverityBadge severity={item.severity} />
           {item.is_kev ? <Badge label="KEV" tone="destructive" /> : null}
+          {item.kev_ransomware ? <Badge label="Ransomware" tone="destructive" /> : null}
           <Badge label={item.confidence_label} tone="outline" />
           {item.fixed_in ? (
             <Text variant="caption" tone="muted">
@@ -221,7 +257,7 @@ export function SecretRow({ item, onPress, onLongPress, selected }: RowProps<Sec
           {item.is_new ? <Badge label="New" tone="info" /> : null}
           <Badge label={item.vendor} />
           <Text variant="mono" tone="muted">
-            {maskSecret(item.value)}
+            {(item.value ?? '').split('\n')[0]}
           </Text>
         </Meta>
       }

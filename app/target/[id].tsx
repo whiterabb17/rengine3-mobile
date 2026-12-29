@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Play } from 'lucide-react-native';
 import { scansApi, targetsApi } from '@/api/resources';
@@ -16,6 +17,7 @@ import {
   Text,
 } from '@/components/ui';
 import { DIMENSIONS, DIMENSION_SPECS } from '@/config/surface';
+import { useRecentsStore } from '@/store/useRecentsStore';
 import { hasFeature, useFeature, useSessionStore } from '@/store/useSessionStore';
 import { useColors } from '@/theme/ThemeProvider';
 import type { Project } from '@/types/api';
@@ -37,9 +39,13 @@ function TargetDetail({ project }: { project: Project }) {
   });
 
   const target = useQuery({ queryKey: ['target', id], queryFn: () => targetsApi.get(id) });
+  const rememberTarget = useRecentsStore((s) => s.rememberTarget);
+  useEffect(() => {
+    if (target.data) rememberTarget({ id: target.data.id, value: target.data.target_value });
+  }, [target.data, rememberTarget]);
   const scans = useQuery({
     queryKey: ['scans', project.id, 'target', id],
-    queryFn: () => scansApi.list({ projectId: project.id, targetId: id, size: 10 }),
+    queryFn: () => scansApi.list({ projectId: project.id, targetId: id, size: 10, includeFocused: true }),
   });
 
   const refresh = () => {
